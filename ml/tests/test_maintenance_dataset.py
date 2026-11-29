@@ -16,6 +16,7 @@ from solarops_ml.maintenance.dataset import (
     build_dataset,
     daily_features,
     daily_targets,
+    future_loss,
 )
 from solarops_ml.maintenance.dkasc import ArraySpec, clean, read_yearly
 from solarops_ml.maintenance.expected import peer_expected
@@ -171,6 +172,11 @@ def test_target_is_first_fault_with_five_percent_loss_within_the_horizon() -> No
     assert at(22) == "soiling"  # day 30 (50 %) is in the horizon
     # The last 14 days have an incomplete horizon and no label.
     assert len(target) == 40 - 14
+    upcoming = future_loss(hours, horizon_days=14)
+    assert upcoming.index.equals(target.index)
+    # Day 6 looks at days 7..20: only day 20 (8 %) and day 10 (3 %) lose energy.
+    assert upcoming.iloc[6] == pytest.approx((0.08 + 0.03) / 14, abs=1e-3)
+    assert upcoming.iloc[25] == pytest.approx(0.5 / 14, abs=1e-3)  # days 26..39: day 30 only
 
 
 def test_features_of_a_day_do_not_depend_on_later_days() -> None:
@@ -224,7 +230,7 @@ def test_cli_builds_dataset_and_report(tmp_path: Path) -> None:
     out = tmp_path / "out" / "dataset.parquet"
     hourly = tmp_path / "out" / "hourly.csv"
     code = cli_main([
-        "--data-dir", str(data_dir), "--out", str(out), "--hourly-out", str(hourly),
+        "dataset", "--data-dir", str(data_dir), "--out", str(out), "--hourly-out", str(hourly),
         "--seed", "1", "--events-per-year", "20", "--replicas", "1",
         "--calibration-end", "2024-02-01", "--arrays", ",".join(str(s) for s in ARRAYS),
     ])  # fmt: skip
