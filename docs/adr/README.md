@@ -18,6 +18,7 @@ Nové ADR pridávaj v rovnakom formáte (Kontext, Možnosti, Rozhodnutie, Dôsle
 | #221 | [Poskytovateľ e-mailových notifikácií](spike-221-email-notifikacie.md) | Amazon SES cez SMTP (MailKit) za `IEmailSender`; ACS Email zamietnutý pre retirement 2028; lokálne Mailpit |
 | #222 | [Obnovovanie dashboardu](spike-222-obnovovanie-dashboardu.md) | Polling: dashboard a výroba 5 min, alarmy 60 s; SignalR/SSE až pri reálnej potrebe |
 | #277 | [Revízia nasadenia v Azure](spike-277-nasadenie-azure-revizia.md) | Poland Central, frontend v nginx kontajneri v Container Apps (SWA na predplatnom zakázané), migrácie a úlohy na pozadí ako Container Apps Jobs, heslo admina z tajomstva |
+| #461 | [Dataset a cieľová premenná pre predikciu porúch](spike-461-dataset-predikcia-poruch.md) | 19 zdravých pevných polí DKASC (ročné súbory 2023 a 2024) s vloženými poruchami, cieľ = porucha so stratou ≥ 5 % do 14 dní, pole × deň, delenie podľa poľa a času; 9 polí s reálnymi epizódami na overenie |
 
 Ďalšie záväzné rozhodnutia Sprintu 1 (autentifikácia #218, roly #207, PDF #219, časové rady #220, ML integrácia #196, hosting #211)
 dopĺňajú samostatné dokumentačné PR.
