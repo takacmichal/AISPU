@@ -71,6 +71,13 @@ uv run python -m solarops_ml.maintenance --data-dir data/dkasc --out data/mainte
 
 Výstup: `dataset.parquet` (stĺpce `array_id`, `replica`, `local_date`, príznaky, `target`, `loss_today`, `fault_today`) a `dataset-report.json` (kroky čistenia, počty vložených porúch, vylúčené dni, triedy, SHA-256 vstupov). S predvolenými parametrami: 35 157 riadkov, `none` 82,6 %, `soiling` 8,0 %, `shading` 3,6 %, `string_outage` 3,4 %, `inverter_fault` 1,5 %, `derating` 0,9 %.
 
+**Analýza a vizualizácie (#466):** notebook `notebooks/466-data-analysis.ipynb` ukazuje kroky čistenia s počtami, rozdelenie tried, štatistiky a korelácie príznakov a dva grafy (vývoj `r` pri jednotlivých typoch porúch, korelačná matica). Grafy ukladá aj do `docs/zadanie-2/img/` pre dokumentáciu. Tabuľky a dáta za grafmi počíta `solarops_ml.maintenance.analysis` (testované v CI). matplotlib a Jupyter sú v skupine `experiment`, ktorú produkčný image ani CI neinštalujú:
+
+```bash
+uv run --group experiment jupyter nbconvert --to notebook --execute --inplace notebooks/466-data-analysis.ipynb
+uv sync   # potom vráti prostredie na predvolené skupiny (LightGBM z experiment skupiny na macOS potrebuje libomp)
+```
+
 ## Historické počasie (`solarops_ml.weather`)
 
 Sťahuje počasie z [Open-Meteo](https://open-meteo.com) podľa ADR #180 a #189:
