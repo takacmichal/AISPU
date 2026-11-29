@@ -54,6 +54,23 @@ uv run python -m solarops_ml.simulator --location alice_springs --start 2024-01-
 
 Na nameranú výrobu (napr. hodinové dáta DKASC) sa tie isté poruchy vložia funkciou `inject_faults` (Python API). Funkcia vráti `power_w` s poruchou, `expected_power_w`, `fault_active` a `fault_type`. Chýbajúce merania ostanú chýbať. `derating` potrebuje teplotu modulu `cell_temp_c`.
 
+## Dataset pre prediktívnu údržbu (`solarops_ml.maintenance`, issue #465, ADR #461)
+
+Z ročných súborov DKASC (`ml/data/dkasc/Alice_Springs_2023.csv` a `_2024.csv`, stiahnuté ručne zo stránky DKASC po vyplnení formulára, v gite nie sú) vznikne denný dataset pole × deň s vloženými poruchami:
+
+```bash
+cd ml
+uv run python -m solarops_ml.maintenance --data-dir data/dkasc --out data/maintenance/dataset.parquet \
+    --hourly-out data/dkasc/hourly.parquet   # predvolené: --seed 42 --events-per-year 6 --replicas 3
+```
+
+1. **Čistenie** (`dkasc.py`): duplicitné časy a prázdne riadky preč, záporný výkon (vlastná spotreba merača v noci) na 0, kW → W, lokálny čas (UTC+9:30) → UTC, 5 minút → hodina (aspoň 9 z 12 vzoriek, inak prázdna hodina). Počty riadkov pred a po každom kroku sú v reporte. `--hourly-out` zapíše hodinovú výrobu vo formáte `hour_start_utc, array_id, power_w` (vstup `prediction build-table`).
+2. **Očakávaný výkon** (`expected.py`): medián výkonu ostatných zdravých polí na kWp × kWp poľa × kalibrácia podľa mesiaca a hodiny dňa, naučená len z tréningového obdobia (do `--calibration-end`, predvolene 2024-06-16).
+3. **Poruchy:** `sample_faults` a `inject_faults` (#464) na 19 zdravých poliach, 3 repliky s rôznym seedom, zrážky a teplota z meteostanice DKASC.
+4. **Riadok** (`dataset.py`): príznaky dňa `d` len z údajov do konca dňa `d` (`FEATURES`: pomer `r` skutočnej a očakávanej výroby a jeho trendy, najhoršie hodiny, výpadky, teplo, dážď, kWp, vek, sezóna); `target` = typ poruchy, ktorá v dňoch `d + 1` až `d + 14` spôsobí dennú stratu ≥ 5 %, inak `none`. Dni, keď už platí pravidlo podvýroby ADR #194, sa vynechajú. `loss_today` a `fault_today` sú len na analýzu, nie príznaky.
+
+Výstup: `dataset.parquet` (stĺpce `array_id`, `replica`, `local_date`, príznaky, `target`, `loss_today`, `fault_today`) a `dataset-report.json` (kroky čistenia, počty vložených porúch, vylúčené dni, triedy, SHA-256 vstupov). S predvolenými parametrami: 35 157 riadkov, `none` 82,6 %, `soiling` 8,0 %, `shading` 3,6 %, `string_outage` 3,4 %, `inverter_fault` 1,5 %, `derating` 0,9 %.
+
 ## Historické počasie (`solarops_ml.weather`)
 
 Sťahuje počasie z [Open-Meteo](https://open-meteo.com) podľa ADR #180 a #189:
