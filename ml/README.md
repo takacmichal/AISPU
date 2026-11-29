@@ -6,7 +6,7 @@ Testy a lint (rovnako ako CI `ml.yml`): `uv run pytest`, `uv run ruff check .`, 
 
 ## Simulátor striedačov (`solarops_ml.simulator`, issue #94)
 
-Generuje 5-minútovú telemetriu FVE podľa ingest kontraktu (ADR #185, `docs/adr/assets/spike-185-telemetry.schema.json`, `schemaVersion 1.0`, dávky po max. 288 čítaní, `source: "simulator"`) z polohy, polohy slnka (čistá numpy/pandas, bez pvlib), sezóny a oblačnosti (AR(1) proces). Výstup je reprodukovateľný cez `--seed`. `installationId` sa berie z `--installation-id` (inak sa odvodí od zariadenia); musí to byť inštalácia, v ktorej je invertor `--device-id` zaregistrovaný, inak ingest odmietne dáta. Poruchy: `power_drop` (pokles výkonu o `severity`) a `inverter_fault` (`FAULT`, výkon 0). Labely (`expected_power_w`, `fault_active`, `fault_type`) idú do samostatného CSV, nie do ingest payloadu. Orientácia panelov (`tilt`, `azimuth`) sa berie z `locations.toml` (0 = juh, 180 = sever).
+Generuje 5-minútovú telemetriu FVE podľa ingest kontraktu (ADR #185, `docs/adr/assets/spike-185-telemetry.schema.json`, `schemaVersion 1.0`, dávky po max. 288 čítaní, `source: "simulator"`) z polohy, polohy slnka (čistá numpy/pandas, bez pvlib), sezóny a oblačnosti (AR(1) proces). Výstup je reprodukovateľný cez `--seed`. `installationId` sa berie z `--installation-id` (inak sa odvodí od zariadenia); musí to byť inštalácia, v ktorej je invertor `--device-id` zaregistrovaný, inak ingest odmietne dáta. Poruchy sú opísané v samostatnej časti nižšie. Labely (`expected_power_w`, `fault_active`, `fault_type`) idú do samostatného CSV, nie do ingest payloadu. Orientácia panelov (`tilt`, `azimuth`) sa berie z `locations.toml` (0 = juh, 180 = sever).
 
 ```bash
 cd ml
@@ -25,6 +25,34 @@ uv run python -m solarops_ml.simulator --lat 48.31 --lon 18.08 --tilt 35 --azimu
     --capacity-kwp 9.9 --dc-ac-ratio 0.99 --weather data/sim/nitra-weather.csv \
     --start 2026-10-09T00:00Z --end 2026-11-08T00:00Z --seed 188 --out data/sim/nitra.json
 ```
+
+### Injekcia porúch (`solarops_ml.simulator.faults`, ADR #187, issue #464)
+
+Porucha je transformácia výstupu bez poruchy. `severity` je vždy veľkosť straty (0..1):
+
+| Typ | Účinok | Parametre (`--fault`) |
+|---|---|---|
+| `power_drop` | celý výkon × (1 − `severity`) (pre vyhodnotenie detekcie #118) | – |
+| `soiling` | strata rastie o `rate` za deň až po strop `severity`; koniec = čistenie alebo dážď | `rate=0.002` |
+| `shading` | jeden string stratí `severity` každý deň v okne `center` ± `hours`/2 (lokálny čas) | `string=N`, `center=12`, `hours=3` |
+| `string_outage` | jeden string nedodáva nič, elektráreň stratí 1/N | `string=N` |
+| `derating` | AC limit klesne na (1 − `severity`) menovitého výkonu, keď je modul teplejší ako 65 °C; stav `THROTTLED` | – |
+| `inverter_fault` | stav `FAULT`, `errorCode` ≠ 0, výkon 0 | – |
+
+`string=N` je číslovaný od 1 ako stringy v telemetrii. `--sample-faults EVENTS_PER_YEAR` vygeneruje poruchy ako Poissonov proces podľa `--seed` (pomer typov soiling 35 %, shading 20 %, string_outage 20 %, derating 15 %, inverter_fault 10 %; trvania a parametre podľa ADR #187; poruchy sa neprekrývajú). Pri `--weather` so zrážkami končí soiling prvým dňom s dažďom ≥ 5 mm a epizódy kratšie ako 20 dní sa zahodia. ADR uvádza ~0,6 poruchy na elektráreň a rok; pre tréningové dáta sa dáva viac. Náhodné poruchy sa nevyhýbajú poruchám z `--fault`, preto sa tieto dve voľby nemajú kombinovať. `--fault-events-out` zapíše tabuľku `fault_labels` (`fault_id`, `device_id`, `type`, `start`, `end`, `severity`, `source`).
+
+```bash
+uv run python -m solarops_ml.simulator --location alice_springs --start 2024-01-01 --end 2024-04-01 \
+    --fault shading,2024-02-01T00:00,2024-02-20T00:00,0.5,string=2,center=15,hours=3 --strings 4 \
+    --out data/sim/shading.json --fault-events-out data/sim/shading_faults.csv
+
+uv run python -m solarops_ml.simulator --location alice_springs --start 2024-01-01 --end 2024-04-01 \
+    --strings 4 --seed 7 --sample-faults 6 \
+    --out data/sim/alice.json --labels-out data/sim/alice_labels.csv \
+    --fault-events-out data/sim/alice_faults.csv
+```
+
+Na nameranú výrobu (napr. hodinové dáta DKASC) sa tie isté poruchy vložia funkciou `inject_faults` (Python API). Funkcia vráti `power_w` s poruchou, `expected_power_w`, `fault_active` a `fault_type`. Chýbajúce merania ostanú chýbať. `derating` potrebuje teplotu modulu `cell_temp_c`.
 
 ## Historické počasie (`solarops_ml.weather`)
 
