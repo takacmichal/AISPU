@@ -27,6 +27,8 @@ import TicketListPage from './features/tickets/TicketListPage'
 import TicketDetailPage from './features/tickets/TicketDetailPage'
 import TicketCreatePage from './features/tickets/TicketCreatePage'
 import MonitoringPage from './features/monitoring/MonitoringPage'
+import MaintenancePage from './features/maintenance/MaintenancePage'
+import RiskDetailPage from './features/maintenance/RiskDetailPage'
 import MyVisitsPage from './features/visits/MyVisitsPage'
 import VisitCalendarPage from './features/visits/VisitCalendarPage'
 import RegisterPage from './features/auth/RegisterPage'
@@ -51,7 +53,7 @@ function PublicHome() {
 // Dev-only component overview; import.meta.env.DEV is false in production builds, so the chunk is dropped there.
 const UiShowcase = import.meta.env.DEV ? lazy(() => import('./dev/UiShowcase')) : null
 
-const WIRED = [HOME_PATH, '/customers', '/customers/new', '/catalog', '/quotes', '/contracts', '/installations', '/admin/users', '/designs', '/my-plants', '/tickets', '/tickets/new', '/monitoring', '/connection-requests', '/my-visits', '/visit-calendar']
+const WIRED = [HOME_PATH, '/customers', '/customers/new', '/catalog', '/quotes', '/contracts', '/installations', '/admin/users', '/designs', '/my-plants', '/tickets', '/tickets/new', '/monitoring', '/maintenance', '/connection-requests', '/my-visits', '/visit-calendar']
 
 export default function App() {
   return (
@@ -92,6 +94,8 @@ export default function App() {
           <Route path="/tickets/new" element={<TicketCreatePage />} />
           <Route path="/tickets/:id" element={<TicketDetailPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
+          <Route path="/maintenance" element={<MaintenancePage />} />
+          <Route path="/maintenance/risks/:id" element={<RiskDetailPage />} />
           <Route path="/my-visits" element={<MyVisitsPage />} />
           <Route path="/visit-calendar" element={<VisitCalendarPage />} />
           {UiShowcase && (

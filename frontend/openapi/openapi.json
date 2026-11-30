@@ -10,6 +10,72 @@
     }
   ],
   "paths": {
+    "/api/installations/{installationId}/maintenance-risks": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Fault risk of an installation over time",
+        "description": "Daily assessments of the last `days` days (1 to 366, default 90), oldest first. Days that could not be evaluated are missing: too little data or an underproduction alarm. A customer sees only its own installations (another one is 404).",
+        "operationId": "GetInstallationMaintenanceRiskHistory",
+        "parameters": [
+          {
+            "name": "installationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 90
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceRiskHistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/underproduction-alarms": {
       "get": {
         "tags": [
@@ -5055,6 +5121,274 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/risks": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Latest fault risk of every installation",
+        "description": "Stored results of the daily evaluation, one per installation; the ML service is not called. Filters: cause (Soiling, Shading, StringOutage, Derating, InverterFault), q (installation name, case-insensitive substring). sortBy = risk | day | installationName | likelyCause, sortDir = asc | desc (default risk desc). Defaults: page 1, pageSize 20 (max 100). A customer gets only its own installations.",
+        "operationId": "ListMaintenanceRisks",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 20
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortDir",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cause",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResponseOfMaintenanceRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/risks/{id}": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "One fault risk assessment with the probabilities of all classes",
+        "description": "An assessment of another customer's installation is 404.",
+        "operationId": "GetMaintenanceRisk",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceRiskResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/recommendations": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Recommended maintenance actions",
+        "description": "Created by the daily evaluation from the fault risk (ADR #462); an installation has at most one Proposed. Filters: state (Proposed, Accepted, Rejected), action, q (installation name, case-insensitive substring). sortBy = expectedLossKwh | netBenefitEur | dueOn | createdAt | installationName, sortDir = asc | desc (default expectedLossKwh desc, which is also the order of the priority). Defaults: page 1, pageSize 20 (max 100).",
+        "operationId": "ListMaintenanceRecommendations",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 20
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortDir",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResponseOfMaintenanceRecommendationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/recommendations/{id}": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "One recommendation with its costs, benefit, date, priority and rationale",
+        "operationId": "GetMaintenanceRecommendation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceRecommendationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10613,6 +10947,78 @@
         },
         "description": "One recorded download of a document."
       },
+      "FaultCause": {
+        "enum": [
+          "Soiling",
+          "Shading",
+          "StringOutage",
+          "Derating",
+          "InverterFault",
+          null
+        ]
+      },
+      "FaultProbabilities": {
+        "required": [
+          "none",
+          "soiling",
+          "shading",
+          "stringOutage",
+          "derating",
+          "inverterFault"
+        ],
+        "type": "object",
+        "properties": {
+          "none": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "soiling": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "shading": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "stringOutage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "derating": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "inverterFault": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        },
+        "description": "Probability of each class: the fault behind the first daily energy loss of at least 5 % in the next 14 days, or none.\nThey are overestimated, because faults are oversampled in the training data (ADR #461)."
+      },
       "ForgotPasswordRequest": {
         "required": [
           "email"
@@ -11395,6 +11801,311 @@
         },
         "description": "E-mail and password login."
       },
+      "MaintenanceAction": {
+        "enum": [
+          "Monitor",
+          "RemoteDiagnostics",
+          "CustomerCheck",
+          "PreventiveInspection",
+          "PanelCleaning",
+          "TechnicianVisit",
+          "VegetationTrimming"
+        ],
+        "description": "Actions of ADR #462 in the order of its catalog, which decides the last tie."
+      },
+      "MaintenanceRecommendationResponse": {
+        "required": [
+          "id",
+          "installationId",
+          "installationName",
+          "assessmentId",
+          "day",
+          "state",
+          "action",
+          "rule",
+          "likelyCause",
+          "risk",
+          "riskThreshold",
+          "modelVersion",
+          "alertProbability",
+          "dailyEnergyKwh",
+          "rainExpected",
+          "plannedVisitOn",
+          "expectedLossKwh",
+          "expectedLossEur",
+          "costEur",
+          "benefitEur",
+          "netBenefitEur",
+          "dueOn",
+          "priority",
+          "rationale",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id of the recommendation.",
+            "format": "uuid"
+          },
+          "installationId": {
+            "type": "string",
+            "description": "Installation of the recommendation.",
+            "format": "uuid"
+          },
+          "installationName": {
+            "type": "string",
+            "description": "Name of the installation."
+          },
+          "assessmentId": {
+            "type": "string",
+            "description": "Fault risk assessment it comes from.",
+            "format": "uuid"
+          },
+          "day": {
+            "type": "string",
+            "description": "Evaluated local day of the assessment.",
+            "format": "date"
+          },
+          "state": {
+            "description": "Proposed until a person decides.",
+            "$ref": "#/components/schemas/RecommendationState"
+          },
+          "action": {
+            "description": "Recommended action.",
+            "$ref": "#/components/schemas/MaintenanceAction"
+          },
+          "rule": {
+            "description": "Rule of the decision table that chose the action.",
+            "$ref": "#/components/schemas/PrescriptionRule"
+          },
+          "likelyCause": {
+            "description": "Most probable fault.",
+            "$ref": "#/components/schemas/FaultCause"
+          },
+          "risk": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Risk reported by the model, not a probability.",
+            "format": "double"
+          },
+          "riskThreshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Alert threshold of the model.",
+            "format": "double"
+          },
+          "modelVersion": {
+            "type": "string",
+            "description": "Version of the model."
+          },
+          "alertProbability": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Share of alerts followed by a fault, used in the calculation.",
+            "format": "double"
+          },
+          "dailyEnergyKwh": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Mean expected energy per day, used in the calculation.",
+            "format": "double"
+          },
+          "rainExpected": {
+            "type": "boolean",
+            "description": "Enough rain is forecast in the next 48 hours to clean the panels."
+          },
+          "plannedVisitOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Nearest planned visit soon enough for a preventive inspection; null without one.",
+            "format": "date"
+          },
+          "expectedLossKwh": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Expected loss over the next 14 days.",
+            "format": "double"
+          },
+          "expectedLossEur": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Value of the expected loss.",
+            "format": "double"
+          },
+          "costEur": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Cost of the action.",
+            "format": "double"
+          },
+          "benefitEur": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Expected benefit of the action.",
+            "format": "double"
+          },
+          "netBenefitEur": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Benefit minus cost; negative for a cheap check that the saved energy does not pay for.",
+            "format": "double"
+          },
+          "dueOn": {
+            "type": "string",
+            "description": "Day until which the action should be done.",
+            "format": "date"
+          },
+          "priority": {
+            "description": "Priority by the expected loss.",
+            "$ref": "#/components/schemas/ServiceTicketPriority"
+          },
+          "rationale": {
+            "type": "string",
+            "description": "Slovak explanation."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When it was proposed, UTC.",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "Last daily evaluation that decided it, UTC.",
+            "format": "date-time"
+          }
+        },
+        "description": "Recommended action for an alert of the fault risk (ADR #462). Amounts are in EUR incl. VAT."
+      },
+      "MaintenanceRiskHistoryResponse": {
+        "required": [
+          "installationId",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "installationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceRiskResponse"
+            }
+          }
+        },
+        "description": "Assessments of one installation, oldest first; days that could not be evaluated are missing."
+      },
+      "MaintenanceRiskResponse": {
+        "required": [
+          "id",
+          "installationId",
+          "installationName",
+          "day",
+          "risk",
+          "riskThreshold",
+          "likelyCause",
+          "probabilities",
+          "modelVersion",
+          "assessedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id of the assessment.",
+            "format": "uuid"
+          },
+          "installationId": {
+            "type": "string",
+            "description": "Installation of the assessment.",
+            "format": "uuid"
+          },
+          "installationName": {
+            "type": "string",
+            "description": "Name of the installation."
+          },
+          "day": {
+            "type": "string",
+            "description": "Evaluated local day (Europe/Bratislava).",
+            "format": "date"
+          },
+          "risk": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Probability that any fault comes, 0 to 1. Overestimated; compare it with the threshold and other installations.",
+            "format": "double"
+          },
+          "riskThreshold": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Alert threshold of the model version.",
+            "format": "double"
+          },
+          "likelyCause": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Most probable fault; null when the risk is below the threshold.",
+                "$ref": "#/components/schemas/FaultCause"
+              }
+            ]
+          },
+          "probabilities": {
+            "description": "Probability of each class.",
+            "$ref": "#/components/schemas/FaultProbabilities"
+          },
+          "modelVersion": {
+            "type": "string",
+            "description": "Version of the model that evaluated the day."
+          },
+          "assessedAt": {
+            "type": "string",
+            "description": "Time of the last run that evaluated the day, UTC.",
+            "format": "date-time"
+          }
+        },
+        "description": "Fault risk of an installation for the 14 days after Day (ADR #461)."
+      },
       "MarkInfeasibleRequest": {
         "required": [
           "reason"
@@ -11545,6 +12256,98 @@
           }
         },
         "description": "Response of `GET /api/notifications`: at most 50 items, newest first."
+      },
+      "PagedResponseOfMaintenanceRecommendationResponse": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceRecommendationResponse"
+            },
+            "description": "Items of the requested page."
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "1-based page number.",
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Requested page size.",
+            "format": "int32"
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Number of items matching the filters over all pages.",
+            "format": "int32"
+          }
+        },
+        "description": "One page of a list endpoint."
+      },
+      "PagedResponseOfMaintenanceRiskResponse": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceRiskResponse"
+            },
+            "description": "Items of the requested page."
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "1-based page number.",
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Requested page size.",
+            "format": "int32"
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Number of items matching the filters over all pages.",
+            "format": "int32"
+          }
+        },
+        "description": "One page of a list endpoint."
       },
       "PanelStringResponse": {
         "required": [
@@ -11726,6 +12529,16 @@
           }
         },
         "description": "Postal address value object (EF owned type). Used by Customer and by supply points;\nother modules may reuse it for their own addresses."
+      },
+      "PrescriptionRule": {
+        "enum": [
+          "ExpectedRain",
+          "BestNetBenefit",
+          "PlannedVisit",
+          "LowCostCheck",
+          "NoSuitableAction"
+        ],
+        "description": "The rule of the decision table (ADR #462) that chose the action."
       },
       "ProblemDetails": {
         "type": "object",
@@ -12416,6 +13229,14 @@
           "Expired"
         ],
         "description": "Lifecycle of a quote (BPMN mapping #69): Draft, then Sent, then Accepted, Rejected or Expired."
+      },
+      "RecommendationState": {
+        "enum": [
+          "Proposed",
+          "Accepted",
+          "Rejected"
+        ],
+        "description": "Whether a person has decided about the recommendation; the transitions come with #473."
       },
       "RecordDepositRequest": {
         "required": [
@@ -15446,6 +16267,9 @@
     }
   },
   "tags": [
+    {
+      "name": "Maintenance"
+    },
     {
       "name": "ML analysis"
     },
