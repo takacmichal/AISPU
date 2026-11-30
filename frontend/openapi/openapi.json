@@ -8622,6 +8622,224 @@
           }
         }
       }
+    },
+    "/api/assistant/chat": {
+      "post": {
+        "tags": [
+          "Assistant"
+        ],
+        "summary": "Answer a message of the AI assistant (Gemini)",
+        "description": "The whole conversation is sent each time, the last message is from the user. The assistant only answers and changes nothing. 429 when the user sends too many requests, 503 when the assistant is not configured, 502 when the AI service fails.",
+        "operationId": "AssistantChat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantChatResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/risks/{assessmentId}/explanation": {
+      "post": {
+        "tags": [
+          "Assistant"
+        ],
+        "summary": "Explain a fault risk assessment in plain language (AI)",
+        "description": "Generated text only, nothing is stored. Same roles as the risk detail. 429 when the user sends too many requests, 503 when the assistant is not configured, 502 when the AI service fails.",
+        "operationId": "ExplainRiskAssessment",
+        "parameters": [
+          {
+            "name": "assessmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskExplanationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/recommendations/{id}/ticket-draft": {
+      "post": {
+        "tags": [
+          "Assistant"
+        ],
+        "summary": "Draft the title and description of a service ticket for a recommendation (AI)",
+        "description": "Only drafts text, no ticket is created. Same roles as the recommendations. 429 when the user sends too many requests, 503 when the assistant is not configured, 502 when the AI service fails.",
+        "operationId": "DraftRecommendationTicket",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketDraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -16488,6 +16706,100 @@
             "type": "string"
           }
         }
+      },
+      "AssistantChatMessage": {
+        "required": [
+          "role",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "description": "Author of the message.",
+            "$ref": "#/components/schemas/AssistantChatRole"
+          },
+          "text": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string",
+            "description": "Text of the message."
+          }
+        },
+        "description": "One message of the conversation."
+      },
+      "AssistantChatRole": {
+        "enum": [
+          "user",
+          "model"
+        ],
+        "description": "user is the signed-in user, model is the assistant."
+      },
+      "AssistantChatRequest": {
+        "required": [
+          "messages"
+        ],
+        "type": "object",
+        "properties": {
+          "messages": {
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantChatMessage"
+            },
+            "description": "Whole conversation, oldest first; the last message is from the user."
+          }
+        },
+        "description": "Message to the AI assistant."
+      },
+      "AssistantChatResponse": {
+        "required": [
+          "reply"
+        ],
+        "type": "object",
+        "properties": {
+          "reply": {
+            "type": "string",
+            "description": "Plain text answer of the assistant."
+          }
+        },
+        "description": "Answer of the AI assistant."
+      },
+      "RiskExplanationResponse": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Plain text explanation."
+          }
+        },
+        "description": "Explanation of a fault risk assessment generated by AI."
+      },
+      "TicketDraftResponse": {
+        "required": [
+          "available",
+          "title",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False when the AI refused to draft the ticket; title and description then only explain why."
+          },
+          "title": {
+            "type": "string",
+            "description": "Proposed ticket title."
+          },
+          "description": {
+            "type": "string",
+            "description": "Proposed ticket description."
+          }
+        },
+        "description": "Draft of a service ticket generated by AI; nothing is saved."
       }
     }
   },
@@ -16563,6 +16875,9 @@
     },
     {
       "name": "Visits"
+    },
+    {
+      "name": "Assistant"
     }
   ]
 }

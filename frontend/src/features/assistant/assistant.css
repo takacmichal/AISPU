@@ -1,0 +1,234 @@
+/* AI assistant: floating chat of the app shell, risk explanation and ticket draft. */
+.assistant-fab {
+  position: fixed;
+  right: var(--spacing-16);
+  bottom: calc(var(--spacing-16) + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pills);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-xl);
+  cursor: pointer;
+}
+
+.assistant-fab:hover {
+  background: var(--color-primary-hover);
+}
+
+.assistant-fab:active {
+  background: var(--color-primary-active);
+}
+
+.assistant-fab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring), var(--shadow-xl);
+}
+
+/* The button must not cover the end of the page. */
+.shell__body .shell__content {
+  padding-bottom: var(--spacing-96);
+}
+
+.assistant-panel {
+  position: fixed;
+  right: var(--spacing-16);
+  bottom: calc(var(--spacing-16) + 56px + var(--spacing-12) + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: min(26rem, calc(100vw - 2 * var(--spacing-16)));
+  height: min(38rem, calc(100dvh - 120px));
+  overflow: hidden;
+  border-radius: var(--radius-cards);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xl);
+}
+
+.assistant-panel__head {
+  display: flex;
+  gap: var(--spacing-8);
+  align-items: center;
+  padding: var(--spacing-12) var(--spacing-12) var(--spacing-12) var(--spacing-20);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.assistant-panel__head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.assistant-panel__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spacing-12);
+  min-height: 0;
+  padding: var(--spacing-16) var(--spacing-20);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.assistant-panel__body > p {
+  margin: 0;
+}
+
+.assistant-panel__intro {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
+.assistant-note {
+  margin: 0;
+  padding: var(--spacing-8) var(--spacing-12);
+  border-radius: var(--radius-inputs);
+  background: var(--color-info-bg);
+  color: var(--color-info);
+  font-size: var(--text-caption);
+}
+
+.assistant-note--warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Plain text from the model: keep its line breaks, break long words instead of widening the panel. */
+.assistant-message {
+  max-width: 85%;
+  padding: var(--spacing-8) var(--spacing-12);
+  border-radius: var(--radius-cards);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-message--user {
+  align-self: flex-end;
+  border-bottom-right-radius: var(--radius-small);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.assistant-message--model {
+  align-self: flex-start;
+  border-bottom-left-radius: var(--radius-small);
+  background: var(--color-sand);
+  color: var(--color-text-body);
+}
+
+.assistant-typing {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.assistant-panel__form {
+  display: grid;
+  gap: var(--spacing-8);
+  padding: var(--spacing-12) var(--spacing-16) calc(var(--spacing-12) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--color-border);
+}
+
+.assistant-panel__form textarea {
+  width: 100%;
+  max-height: 9rem;
+  resize: vertical;
+}
+
+.assistant-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-8);
+  align-items: center;
+}
+
+.assistant-panel__hint,
+.assistant-panel__counter {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.assistant-panel__hint {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Phones: keep the button above the fixed or sticky main action of the ticket and visit pages. */
+@media (max-width: 760px) {
+  .shell:has(.ticket-page, .visit-actionbar) .assistant-fab {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Small phones: the panel is a full-width bottom sheet over the button. */
+@media (max-width: 480px) {
+  .assistant-panel {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: min(85dvh, 40rem);
+    border-radius: var(--radius-sections) var(--radius-sections) 0 0;
+  }
+
+  .assistant-panel__hint {
+    display: none;
+  }
+
+  .assistant-panel__counter {
+    flex: 1;
+  }
+}
+
+/* Risk explanation and ticket draft. */
+.assistant-result {
+  display: grid;
+  gap: var(--spacing-12);
+}
+
+.assistant-result__text {
+  margin: 0;
+  padding: var(--spacing-12) var(--spacing-16);
+  border-radius: var(--radius-inputs);
+  background: var(--color-sand);
+  color: var(--color-text-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-draft {
+  display: grid;
+  gap: var(--spacing-12);
+  margin-top: var(--spacing-16);
+  padding-top: var(--spacing-16);
+  border-top: 1px solid var(--color-border);
+}
+
+.assistant-draft h4 {
+  margin: 0;
+}
+
+.assistant-draft .form-field {
+  margin: 0;
+}
+
+.assistant-draft input,
+.assistant-draft textarea {
+  width: 100%;
+}
