@@ -11,7 +11,8 @@ internal sealed record ForecastHour(
     double? DhiWm2,
     double? CloudCoverPct,
     double? TemperatureC,
-    double? WindSpeedMs);
+    double? WindSpeedMs,
+    double? PrecipitationMm = null);
 
 /// <summary>A stored prediction of one hour as the detection needs it.</summary>
 internal sealed record HourlyExpectation(DateTimeOffset HourStart, double ExpectedPowerW, double? GhiWm2, double? CloudCoverPct);
@@ -47,7 +48,8 @@ internal static class MlInputBuilder
                 f.DhiWm2!.Value,
                 f.CloudCoverPct,
                 f.TemperatureC!.Value,
-                f.WindSpeedMs))
+                f.WindSpeedMs,
+                f.PrecipitationMm))
             .ToList();
 
     /// <summary>The service models one plane, so the largest roof surface stands for the whole plant.</summary>

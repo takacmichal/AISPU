@@ -45,7 +45,7 @@ Zvyšných **19 polí je bez epizódy**: 19 × 731 dní = 13 889 záznamov pole 
 | | podvýroba podľa ADR #194 (strata ≥ 15 %) v nasledujúcich 14 dňoch | zamietnuté: soiling pri 0,1 až 0,3 %/deň dosiahne 15 % za 50 až 150 dní a dážď ho skôr ukončí; v odhade tvoril 0,4 až 1 % riadkov, model by ho nevidel |
 | | **porucha, ktorá v nasledujúcich 14 dňoch spôsobí dennú stratu ≥ 5 %, mimo dní, keď už reaguje detektor** | vybrané |
 | Očakávaný výkon | fyzikálny model z Open-Meteo (ADR #191) | odložené: sklon a azimut polí DKASC nie sú v dátach (neoverené) |
-| | **peer: medián výkonu ostatných zdravých polí na kWp × kWp poľa × kalibrácia poľa podľa hodiny dňa** | vybrané: polia zdieľajú počasie a areál, nepotrebuje geometriu |
+| | **peer: medián výkonu ostatných zdravých polí na kWp × kWp poľa × kalibrácia poľa podľa mesiaca a hodiny dňa** | vybrané: polia zdieľajú počasie a areál, nepotrebuje geometriu |
 | Granularita | hodina | zamietnuté: horizont 14 dní = 336 krokov, rozhodnutie o údržbe sa nerobí po hodinách |
 | | **pole × lokálny deň** | vybrané: zodpovedá dennému jobu v IS (#471) |
 | Delenie | náhodné riadky | zamietnuté: susedné dni toho istého poľa by boli v tréningu aj teste |
@@ -57,7 +57,7 @@ Zvyšných **19 polí je bez epizódy**: 19 × 731 dní = 13 889 záznamov pole 
 
 - **Tréning a test:** 19 zdravých pevných polí (zoznam v `reports/spike-461-dkasc.json`) s vloženými poruchami. **Reálne epizódy** 9 polí sa nikdy nepoužijú v tréningu, slúžia na samostatné overenie.
 - **Čistenie (ETL, #465 a #466):** odstrániť duplicitné časy, záporný výkon orezať na 0, prepočítať lokálny čas na UTC, 5 minút agregovať na hodinu (priemer, hodina platí pri ≥ 9 z 12 vzoriek, ADR #183), chýbajúce meteo = neplatná hodina, vyradiť polia mimo zoznamu. Pri každom kroku sa uvedie počet riadkov pred a po.
-- **Očakávaný výkon:** pre pole `i` a hodinu `t` je `expected_i(t) = median_j(P_j(t) / kWp_j) × kWp_i × c_i(hodina dňa)`, kde `j` sú ostatné zdravé polia bez vložených porúch. Kalibrácia `c_i` sa počíta len z tréningového obdobia.
+- **Očakávaný výkon:** pre pole `i` a hodinu `t` je `expected_i(t) = median_j(P_j(t) / kWp_j) × kWp_i × c_i(mesiac, hodina dňa)`, kde `j` sú ostatné zdravé polia bez vložených porúch. Kalibrácia `c_i` sa počíta len z tréningového obdobia (pri menej ako 10 hodinách v skupine sa použije faktor hodiny dňa). Kalibrácia len podľa hodiny dňa nestačila: tenkovrstvové a strešné polia sa sezónne správajú inak a pravidlo ADR #194 na čistých dátach hlásilo 8,5 % dní; s mesiacom je to 1,8 % (v testovacom období, ktoré kalibrácia nevidí, 2,4 %). Smerodajná odchýlka denného `r` bez poruchy je 2,7 % (doplnené v #465).
 - **Poruchy:** `inject_faults` (#464) na hodinovú výrobu zdravých polí. `sample_faults` so **6 poruchami na pole a rok**, **3 replikami** každého poľa (rôzny seed), 2 stringami na pole (predpoklad, DKASC počet stringov neuvádza) a zrážkami z meteostanice (lokálne dni). Teplota modulu pre derating je `T_vzduchu + G_naklonená × 25 / 800` (NOCT, rovnako ako simulátor) z meteostanice.
 - 6 porúch ročne je 10-krát viac ako realistická frekvencia z ADR #187 (0,6). Je to **augmentácia** pre tréning, nie odhad reality; pravdepodobnosti modelu sú preto nadhodnotené a preskriptívna časť (#472) ich musí brať relatívne alebo prepočítať na skutočnú prevalenciu.
 

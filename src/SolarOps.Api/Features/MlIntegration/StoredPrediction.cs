@@ -5,8 +5,8 @@ namespace SolarOps.Api.Features.MlIntegration;
 
 /// <summary>
 /// Predicted production of one hour of an installation. The newest run overwrites the hour, whatever the model version.
-/// GHI and cloud cover are copied from the forecast because forecast rows are replaced daily, while the detection reads
-/// them after the hour has passed.
+/// The weather is copied from the forecast because forecast rows are replaced daily, while the detection (GHI, cloud
+/// cover) and the fault risk (GHI, temperature, precipitation; #471) read it after the hour has passed.
 /// </summary>
 public sealed class StoredPrediction
 {
@@ -30,6 +30,12 @@ public sealed class StoredPrediction
 
     public double? CloudCoverPct { get; private set; }
 
+    /// <summary>Air temperature; null for predictions stored before #471.</summary>
+    public double? TemperatureC { get; private set; }
+
+    /// <summary>Precipitation of the hour, mm; null when the forecast had none or the prediction is older than #471.</summary>
+    public double? PrecipitationMm { get; private set; }
+
     public string ModelVersion { get; private set; }
 
     public DateTimeOffset GeneratedAt { get; private set; }
@@ -41,6 +47,8 @@ public sealed class StoredPrediction
         double expectedEnergyWh,
         double? ghiWm2,
         double? cloudCoverPct,
+        double? temperatureC,
+        double? precipitationMm,
         string modelVersion,
         DateTimeOffset generatedAt) => new()
         {
@@ -51,6 +59,8 @@ public sealed class StoredPrediction
             ExpectedEnergyWh = expectedEnergyWh,
             GhiWm2 = ghiWm2,
             CloudCoverPct = cloudCoverPct,
+            TemperatureC = temperatureC,
+            PrecipitationMm = precipitationMm,
             ModelVersion = modelVersion,
             GeneratedAt = generatedAt,
         };

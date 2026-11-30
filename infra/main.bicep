@@ -16,6 +16,9 @@ param apiImage string
 @description('ML service image.')
 param mlImage string
 
+@description('Version of the fault risk model in Blob Storage (models/maintenance-risk/<version>, #469).')
+param maintenanceModelVersion string
+
 @description('Frontend image. Until the first frontend build any nginx serving on port 8080 works as a placeholder.')
 param webImage string
 
@@ -73,6 +76,7 @@ var names = {
   web: '${prefix}-web'
   migrateJob: '${prefix}-migrate'
   mlJob: '${prefix}-ml-analysis'
+  riskJob: '${prefix}-maintenance-risk'
   weatherJob: '${prefix}-weather'
 }
 
@@ -89,7 +93,7 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   }
 }
 
-// Identity of the container apps and jobs, used to read the Key Vault secrets.
+// Identity of the container apps and jobs, used to read the Key Vault secrets and the ML models.
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: names.identity
   location: location
@@ -117,6 +121,14 @@ resource secretsReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
     principalId: identity.properties.principalId
     principalType: 'ServicePrincipal'
   }
+}
+
+// ---------------------------------------------------------------- ML models
+
+module models 'models.bicep' = {
+  name: '${prefix}-models'
+  params: { location: location, prefix: prefix }
+  dependsOn: [identity] // the module looks it up by name
 }
 
 // ---------------------------------------------------------------- CD pipeline (#161, #162)
@@ -261,8 +273,9 @@ var backendEnv = [
   { name: 'Ml__BaseUrl', value: 'http://${names.ml}' }
   // The ML service scales to zero and needs time to start.
   { name: 'Ml__TimeoutSeconds', value: '60' }
-  // The schedules run as the ml-analysis and weather jobs, not inside the API (ADR #277).
+  // The schedules run as the ml-analysis, maintenance-risk and weather jobs, not inside the API (ADR #277).
   { name: 'Ml__AnalysisEnabled', value: 'false' }
+  { name: 'Maintenance__Enabled', value: 'false' }
   { name: 'Weather__Enabled', value: 'false' }
 ]
 var backendResources = { cpu: json('0.5'), memory: '1Gi' }
@@ -311,6 +324,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
 resource ml 'Microsoft.App/containerApps@2024-03-01' = {
   name: names.ml
   location: location
+  identity: userIdentity
   properties: {
     managedEnvironmentId: environment.id
     configuration: {
@@ -325,6 +339,12 @@ resource ml 'Microsoft.App/containerApps@2024-03-01' = {
           name: 'ml'
           image: mlImage
           resources: backendResources
+          env: [
+            // The image has no model, the service downloads it at startup (ADR #201).
+            { name: 'SOLAROPS_MODEL_STORE_URL', value: models.outputs.containerUrl }
+            { name: 'SOLAROPS_MAINTENANCE_MODEL_VERSION', value: maintenanceModelVersion }
+            { name: 'AZURE_CLIENT_ID', value: identity.properties.clientId }
+          ]
           probes: [
             { type: 'Readiness', httpGet: { path: '/health', port: 8000 }, initialDelaySeconds: 5, periodSeconds: 10 }
           ]
@@ -409,6 +429,30 @@ resource mlJob 'Microsoft.App/jobs@2024-03-01' = {
     template: {
       containers: [
         { name: 'ml-analysis', image: apiImage, args: ['--job', 'ml-analysis'], env: backendEnv, resources: backendResources }
+      ]
+    }
+  }
+  dependsOn: [secretsReader]
+}
+
+// Daily fault risk of the previous local day (#471). A retry only evaluates the same day again.
+resource riskJob 'Microsoft.App/jobs@2024-03-01' = {
+  name: names.riskJob
+  location: location
+  identity: userIdentity
+  properties: {
+    environmentId: environment.id
+    configuration: {
+      triggerType: 'Schedule'
+      replicaTimeout: 900
+      replicaRetryLimit: 1
+      scheduleTriggerConfig: { cronExpression: '30 4 * * *', parallelism: 1, replicaCompletionCount: 1 }
+      secrets: backendSecrets
+      registries: registries
+    }
+    template: {
+      containers: [
+        { name: 'maintenance-risk', image: apiImage, args: ['--job', 'maintenance-risk'], env: backendEnv, resources: backendResources }
       ]
     }
   }

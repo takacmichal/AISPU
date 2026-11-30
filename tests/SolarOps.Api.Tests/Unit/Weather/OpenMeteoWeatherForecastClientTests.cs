@@ -53,7 +53,7 @@ public sealed class OpenMeteoWeatherForecastClientTests
         Assert.Equal("UTC", query["timezone"].ToString());
         Assert.Equal("ms", query["wind_speed_unit"].ToString());
         Assert.Equal(
-            "shortwave_radiation,direct_normal_irradiance,diffuse_radiation,cloud_cover,temperature_2m,wind_speed_10m",
+            "shortwave_radiation,direct_normal_irradiance,diffuse_radiation,cloud_cover,temperature_2m,wind_speed_10m,precipitation",
             query["hourly"].ToString());
         Assert.False(query.ContainsKey("apikey"));
     }
@@ -80,6 +80,23 @@ public sealed class OpenMeteoWeatherForecastClientTests
 
         Assert.Null(points[0].ShortwaveRadiationWm2);
         Assert.Equal(1d, points[0].DirectNormalIrradianceWm2);
+    }
+
+    [Fact]
+    public async Task GetForecastAsync_ReadsPrecipitation_AndWorksWithoutIt()
+    {
+        const string Required = """
+            {"hourly":{"time":["2026-11-03T00:00","2026-11-03T01:00"],"shortwave_radiation":[0,0],"direct_normal_irradiance":[0,0],
+             "diffuse_radiation":[0,0],"cloud_cover":[90,90],"temperature_2m":[5,5],"wind_speed_10m":[2,2]
+            """;
+
+        var with = await CreateClient(new StubHandler(_ => Json(Required + ",\"precipitation\":[1.5,null]}}")))
+            .GetForecastAsync(48.72, 21.26, CancellationToken.None);
+        var without = await CreateClient(new StubHandler(_ => Json(Required + "}}")))
+            .GetForecastAsync(48.72, 21.26, CancellationToken.None);
+
+        Assert.Equal([1.5, null], with.Select(p => p.PrecipitationMm));
+        Assert.All(without, p => Assert.Null(p.PrecipitationMm));
     }
 
     [Fact]

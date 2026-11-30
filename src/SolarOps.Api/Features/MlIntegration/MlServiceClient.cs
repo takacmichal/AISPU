@@ -21,6 +21,8 @@ internal interface IMlServiceClient
     Task<MlPredictionResponse> PredictAsync(MlPredictionRequest request, CancellationToken ct);
 
     Task<MlDetectionResponse> DetectAsync(MlDetectionRequest request, CancellationToken ct);
+
+    Task<MlRiskResponse> AssessRiskAsync(MlRiskRequest request, CancellationToken ct);
 }
 
 /// <summary>
@@ -32,8 +34,9 @@ internal sealed class MlServiceClient(HttpClient http, IOptions<MlOptions> optio
 {
     private const string PredictionPath = "v1/predictions/production";
     private const string DetectionPath = "v1/detections/underproduction";
+    private const string RiskPath = "v1/maintenance/risk";
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         RespectNullableAnnotations = true,
@@ -46,6 +49,9 @@ internal sealed class MlServiceClient(HttpClient http, IOptions<MlOptions> optio
 
     public Task<MlDetectionResponse> DetectAsync(MlDetectionRequest request, CancellationToken ct) =>
         PostAsync<MlDetectionRequest, MlDetectionResponse>(DetectionPath, request, ct);
+
+    public Task<MlRiskResponse> AssessRiskAsync(MlRiskRequest request, CancellationToken ct) =>
+        PostAsync<MlRiskRequest, MlRiskResponse>(RiskPath, request, ct);
 
     private async Task<TResponse> PostAsync<TRequest, TResponse>(string path, TRequest request, CancellationToken ct)
     {

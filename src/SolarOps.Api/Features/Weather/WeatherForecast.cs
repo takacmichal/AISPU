@@ -34,6 +34,9 @@ public sealed class WeatherForecast
 
     public double? WindSpeedMs { get; private set; }
 
+    /// <summary>Precipitation of the hour ending at <see cref="ForecastTime"/>, mm.</summary>
+    public double? PrecipitationMm { get; private set; }
+
     /// <summary>Coordinates actually sent to the API (the provider may snap them to its grid).</summary>
     public double Latitude { get; private set; }
 
@@ -58,6 +61,7 @@ public sealed class WeatherForecast
             CloudCoverPercent = point.CloudCoverPercent,
             TemperatureC = point.TemperatureC,
             WindSpeedMs = point.WindSpeedMs,
+            PrecipitationMm = point.PrecipitationMm,
             Latitude = latitude,
             Longitude = longitude,
             FetchedAt = fetchedAt,

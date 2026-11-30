@@ -9,6 +9,7 @@ dependencies = [
     "httpx>=0.28.1",
     "pandas>=3.0.6",
     "pyarrow>=26.0.0",
+    "scikit-learn>=1.9.1",
     "uvicorn[standard]>=0.30",
 ]
 
@@ -19,8 +20,10 @@ dev = [
     "ruff>=0.6",
 ]
 experiment = [
+    "ipykernel>=7.4.0",
     "lightgbm>=4.7.0",
-    "scikit-learn>=1.9.1",
+    "matplotlib>=3.11.2",
+    "nbconvert>=7.17.2",
     "torch>=2.15.0",
 ]
 

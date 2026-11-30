@@ -154,6 +154,26 @@ public sealed class MlAnalysisEndpointsTests : IClassFixture<PostgresFixture>, I
     }
 
     [Fact]
+    public async Task Analysis_StoresTheWeatherOfTheHour_ButDoesNotSendThePrecipitation()
+    {
+        var installationId = await SeedInstallationAsync();
+        using var client = Operator();
+
+        await RunAsync(client, installationId);
+
+        // The daily refresh replaces the forecast, so the fault risk (#471) reads the weather stored with the prediction.
+        var stored = await _factory.ExecuteDbAsync(db => db.Set<StoredPrediction>().Where(p => p.InstallationId == installationId).ToListAsync());
+        Assert.Equal(3, stored.Count);
+        Assert.All(stored, p =>
+        {
+            Assert.Equal(500, p.GhiWm2);
+            Assert.Equal(25, p.TemperatureC);
+            Assert.Equal(0.4, p.PrecipitationMm);
+        });
+        Assert.DoesNotContain("precipitation", _ml.BodyOf("/v1/predictions/production"), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Analysis_DetectionUsesOnlyFinishedHoursLabelledByTheirEnd()
     {
         var installationId = await SeedInstallationAsync();
@@ -366,7 +386,7 @@ public sealed class MlAnalysisEndpointsTests : IClassFixture<PostgresFixture>, I
             {
                 db.Add(WeatherForecast.Create(
                     installationId,
-                    new WeatherForecastPoint(CurrentHour.UtcDateTime.AddHours(i - 2), 500, 400, 100, 20, 25, 2),
+                    new WeatherForecastPoint(CurrentHour.UtcDateTime.AddHours(i - 2), 500, 400, 100, 20, 25, 2, 0.4),
                     48.15,
                     17.11,
                     Now.UtcDateTime));
