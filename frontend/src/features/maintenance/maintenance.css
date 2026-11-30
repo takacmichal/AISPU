@@ -1,4 +1,4 @@
-/* Maintenance: fault risk list, detail and trend (#475). */
+/* Maintenance: fault risk list, detail and trend (#475), recommendations (#476). */
 .risk-note {
   margin: 0 0 var(--spacing-16);
   padding: var(--spacing-12) var(--spacing-16);
@@ -123,4 +123,58 @@
 
 .risk-chart__details summary {
   cursor: pointer;
+}
+
+/* The same look as role="tab" buttons, but these are links to other pages. */
+.risk-views a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--spacing-16);
+  border-radius: 11px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.risk-views a:hover {
+  color: var(--color-text);
+}
+
+.risk-views a[aria-current='page'] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-sm);
+}
+
+.recommendation-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-16);
+  margin-bottom: var(--spacing-16);
+}
+
+.recommendation__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-8);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.recommendation h3 {
+  margin: 0;
+}
+
+.recommendation h4 {
+  margin: var(--spacing-16) 0 var(--spacing-8);
+}
+
+/* A rejection reason is free text: keep its lines and break long words. */
+.recommendation__text {
+  margin: 0 0 var(--spacing-16);
+  max-width: 75ch;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }

@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { json, renderRoute, stubFetch } from '../installations/testHelpers'
 import RiskDetailPage from './RiskDetailPage'
 import type { Risk } from './riskApi'
-import { risk } from './testData'
+import type { Recommendation } from './recommendationApi'
+import { recommendation, risk } from './testData'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T12:00:00Z') })
@@ -21,8 +22,18 @@ const HISTORY = [
 ]
 const render = () => renderRoute(<RiskDetailPage />, '/maintenance/risks/r1', '/maintenance/risks/:id', ['Operator'])
 
-function stubDetail(detail: Risk = risk(), history: Risk[] | Response = HISTORY) {
+const RECOMMENDATIONS = '/api/maintenance/recommendations'
+
+function stubDetail(
+  detail: Risk = risk(),
+  history: Risk[] | Response = HISTORY,
+  recommendations: Recommendation[] | Response = [],
+) {
   return stubFetch(({ path }) => {
+    if (path === RECOMMENDATIONS)
+      return recommendations instanceof Response
+        ? recommendations
+        : json({ items: recommendations, page: 1, pageSize: 100, totalCount: recommendations.length })
     if (path === '/api/maintenance/risks/r1') return json(detail)
     if (path === '/api/installations/i1/maintenance-risks')
       return history instanceof Response ? history : json({ installationId: 'i1', items: history })
@@ -89,7 +100,7 @@ describe('RiskDetailPage', () => {
 
     let fail = true
     stubFetch(({ path }) => {
-      if (path === '/api/maintenance/risks/r1') return fail ? new Response(null, { status: 500 }) : json(risk())
+      if (path === '/api/maintenance/risks/r1') return fail ? new Response(null, { status: 500 }) : json(risk({ likelyCause: null }))
       return json({ installationId: 'i1', items: [] })
     })
     render()
@@ -176,6 +187,44 @@ describe('risk history', () => {
     stubDetail(risk(), new Response(null, { status: 500 }))
     render()
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Vývoj rizika sa nepodarilo načítať.'))
+    expect(screen.getByRole('heading', { name: 'FVE Nitra' })).toBeInTheDocument()
+  })
+})
+
+describe('recommendation of the assessment', () => {
+  it('shows only the one that comes from this assessment', async () => {
+    const calls = stubDetail(risk(), HISTORY, [
+      recommendation({ id: 'other', installationId: 'i2', assessmentId: 'r9', action: 'TechnicianVisit' }),
+      recommendation({ id: 'older', assessmentId: 'h2', action: 'PanelCleaning', state: 'Rejected' }),
+      recommendation(),
+    ])
+    render()
+    const card = await screen.findByRole('article', { name: /Kontrola panelov zákazníkom zo zeme/ })
+    expect(within(card).getByRole('button', { name: 'Schváliť' })).toBeInTheDocument()
+    expect(screen.getAllByRole('article')).toHaveLength(1)
+    const search = new URLSearchParams(calls.find((c) => c.path === RECOMMENDATIONS)?.search)
+    expect(Object.fromEntries(search)).toEqual({
+      q: 'FVE Nitra', page: '1', pageSize: '100', sortBy: 'createdAt', sortDir: 'desc',
+    })
+  })
+
+  it('says why an alert may have none, and shows nothing below the threshold', async () => {
+    stubDetail()
+    const alert = render()
+    expect(await screen.findByText(/nie je odporúčanie/)).toHaveTextContent(/14 dní/)
+    alert.unmount()
+
+    const calls = stubDetail(risk({ risk: 0.2, likelyCause: null }))
+    render()
+    await screen.findByRole('img', { name: 'Vývoj rizika' })
+    expect(screen.queryByRole('heading', { name: 'Odporúčanie' })).not.toBeInTheDocument()
+    expect(calls.some((c) => c.path === RECOMMENDATIONS)).toBe(false)
+  })
+
+  it('does not hide the assessment when it fails', async () => {
+    stubDetail(risk(), HISTORY, new Response(null, { status: 500 }))
+    render()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Odporúčanie sa nepodarilo načítať.')
     expect(screen.getByRole('heading', { name: 'FVE Nitra' })).toBeInTheDocument()
   })
 })

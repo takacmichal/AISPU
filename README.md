@@ -115,6 +115,7 @@ Denné hodnotenie rizika zároveň rozhodne o opatrení podľa ADR #462 (#472). 
 - **Tiket:** prijatie založí tiket s pôvodom `Manual` a prioritou z odporúčania. Ak má elektráreň otvorený tiket (napr. z alarmu podvýroby), doplní sa doň interný komentár a jeho priorita sa nemení. Prehliadka patrí do tiketu s daným výjazdom. Ak výjazd v ten deň už nie je naplánovaný, API vráti 409. Zákazník v popise vidí len opatrenie, možnú príčinu a termín. Zdôvodnenie s nákladmi je iba v internom komentári.
 - **Súbežné zmeny:** s rozhodnutím sa posiela `updatedAt` zobrazeného odporúčania bez zmeny. Ak ho medzitým zmenil denný prepočet, API vráti 409 a treba ho načítať znova. Ak niekto rozhodne počas denného prepočtu, rozhodnutie ostane a hodnotenie sa uloží na ďalší pokus bez nového volania modelu.
 - **Pauza:** po rozhodnutí sa pre rovnakú príčinu `DecisionPauseDays` (14) lokálnych dní neodporučí nič nové. Iná príčina pauzu nemá.
+- **Frontend (#476):** Údržba má záložku **Odporúčania** (`/maintenance/recommendations`) s filtrom podľa stavu. Rovnaká karta je aj v detaile rizika, ku ktorému odporúčanie patrí. Po schválení ukáže odkaz na tiket. Po 409 sa odporúčanie načíta znova a karta po slovensky vysvetlí, čo sa zmenilo, lebo text z API je po anglicky. `updatedAt` sa posiela ako pôvodný text.
 
 ## Časté chyby
 

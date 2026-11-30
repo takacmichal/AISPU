@@ -9,7 +9,9 @@ import { useLoad } from '../../components/useLoad'
 import { formatDate, formatDateTime, formatNumber } from '../../lib/format'
 import { MESSAGES } from '../../lib/messages'
 import './maintenance.css'
-import { dailySeries, isOutdated, rankedClasses } from './risk'
+import { RecommendationCard } from './RecommendationCard'
+import { listRecommendationsOf } from './recommendationApi'
+import { dailySeries, isAlert, isOutdated, rankedClasses } from './risk'
 import { getRisk, getRiskHistory, type Risk } from './riskApi'
 import { RiskBadge } from './RiskBadge'
 import { RiskTrendChart } from './RiskTrendChart'
@@ -92,6 +94,7 @@ export default function RiskDetailPage() {
         </div>
         <ClassProbabilities risk={risk} />
       </div>
+      {isAlert(risk) && <RiskRecommendation risk={risk} />}
       <RiskHistory installationId={risk.installationId} />
     </section>
   )
@@ -110,6 +113,35 @@ function ClassProbabilities({ risk }: { risk: Risk }) {
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+/** Only an alert can have a recommendation. Loaded on its own, like the history. */
+function RiskRecommendation({ risk }: { risk: Risk }) {
+  const { data, loading, error, reload } = useLoad((signal) => listRecommendationsOf(risk, signal), risk.id)
+  if (data && data.length > 0)
+    return data.map((item) => <RecommendationCard key={item.id} recommendation={item} linkRisk={false} />)
+  return (
+    <div className="card">
+      <h3>{T.recommendation.title}</h3>
+      {loading && <Skeleton lines={4} label={T.recommendation.loading} />}
+      {error && (
+        <>
+          <p role="alert" className="alert">
+            {T.recommendation.error}
+          </p>
+          <button type="button" className="btn" onClick={reload}>
+            {MESSAGES.retry}
+          </button>
+        </>
+      )}
+      {data && (
+        <>
+          <p>{T.recommendation.noneForRisk}</p>
+          <Link to="/maintenance/recommendations?state=all">{T.recommendation.showAll}</Link>
+        </>
+      )}
     </div>
   )
 }

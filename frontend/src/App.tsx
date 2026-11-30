@@ -28,6 +28,7 @@ import TicketDetailPage from './features/tickets/TicketDetailPage'
 import TicketCreatePage from './features/tickets/TicketCreatePage'
 import MonitoringPage from './features/monitoring/MonitoringPage'
 import MaintenancePage from './features/maintenance/MaintenancePage'
+import RecommendationsPage from './features/maintenance/RecommendationsPage'
 import RiskDetailPage from './features/maintenance/RiskDetailPage'
 import MyVisitsPage from './features/visits/MyVisitsPage'
 import VisitCalendarPage from './features/visits/VisitCalendarPage'
@@ -95,6 +96,7 @@ export default function App() {
           <Route path="/tickets/:id" element={<TicketDetailPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
           <Route path="/maintenance" element={<MaintenancePage />} />
+          <Route path="/maintenance/recommendations" element={<RecommendationsPage />} />
           <Route path="/maintenance/risks/:id" element={<RiskDetailPage />} />
           <Route path="/my-visits" element={<MyVisitsPage />} />
           <Route path="/visit-calendar" element={<VisitCalendarPage />} />

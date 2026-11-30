@@ -5,6 +5,7 @@ import { FilterSelect, Toolbar } from '../../components/Toolbar'
 import { useLoad } from '../../components/useLoad'
 import { formatDate, formatNumber } from '../../lib/format'
 import './maintenance.css'
+import { MaintenanceViews } from './MaintenanceViews'
 import { isOutdated } from './risk'
 import { FAULT_CAUSES, RISK_SORT_KEYS, listRisks, type Risk } from './riskApi'
 import { RiskBadge } from './RiskBadge'
@@ -75,6 +76,7 @@ export default function MaintenancePage() {
   return (
     <section className="risk-list">
       <PageHeader title={T.list.title} subtitle={T.list.subtitle} />
+      <MaintenanceViews />
       <p role="note" className="risk-note">
         {T.list.scoreNote}
       </p>

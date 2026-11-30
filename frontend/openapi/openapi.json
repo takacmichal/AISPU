@@ -5400,6 +5400,152 @@
         }
       }
     },
+    "/api/maintenance/recommendations/{id}/accept": {
+      "post": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Accept a recommendation and create its service ticket (Proposed to Accepted)",
+        "description": "When the installation has an open ticket (e.g. from an underproduction alarm), it gets an internal comment instead of a duplicate; an inspection goes to the ticket of its visit. The customer sees the action, cause and date, the costs are only in the internal comment. updatedAt is the value of the recommendation the user saw. 409: already decided, changed by the daily evaluation, the visit of an inspection is no longer planned, or the action is Monitor. The same cause is not recommended again for 14 days.",
+        "operationId": "AcceptMaintenanceRecommendation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptRecommendationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceRecommendationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/recommendations/{id}/reject": {
+      "post": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Reject a recommendation with a reason (Proposed to Rejected)",
+        "description": "updatedAt is the value of the recommendation the user saw. 409: already decided or changed by the daily evaluation. The same cause is not recommended again for 14 days.",
+        "operationId": "RejectMaintenanceRecommendation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRecommendationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceRecommendationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/installations/{installationId}/analysis": {
       "post": {
         "tags": [
@@ -8480,6 +8626,23 @@
   },
   "components": {
     "schemas": {
+      "AcceptRecommendationRequest": {
+        "required": [
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "`updatedAt` of the recommendation the user saw; 409 when the daily evaluation has changed it since.",
+            "format": "date-time"
+          }
+        },
+        "description": "Accepting a recommendation."
+      },
       "AddDeviceRequest": {
         "required": [
           "type",
@@ -11840,7 +12003,11 @@
           "priority",
           "rationale",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "decidedAt",
+          "decidedBy",
+          "rejectionReason",
+          "ticketId"
         ],
         "type": "object",
         "properties": {
@@ -12001,8 +12168,39 @@
           },
           "updatedAt": {
             "type": "string",
-            "description": "Last daily evaluation that decided it, UTC.",
+            "description": "Last daily evaluation that changed it, UTC; send it back unchanged with a decision.",
             "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When a person decided, UTC; null while Proposed.",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "User who decided.",
+            "format": "uuid"
+          },
+          "rejectionReason": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why it was rejected."
+          },
+          "ticketId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Service ticket created or supplemented by accepting it.",
+            "format": "uuid"
           }
         },
         "description": "Recommended action for an alert of the fault risk (ADR #462). Amounts are in EUR incl. VAT."
@@ -13236,7 +13434,7 @@
           "Accepted",
           "Rejected"
         ],
-        "description": "Whether a person has decided about the recommendation; the transitions come with #473."
+        "description": "Proposed until a person decides (#473); Accepted and Rejected are final."
       },
       "RecordDepositRequest": {
         "required": [
@@ -13380,6 +13578,33 @@
           }
         },
         "description": "Self-registration of a customer account."
+      },
+      "RejectRecommendationRequest": {
+        "required": [
+          "updatedAt",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "`updatedAt` of the recommendation the user saw; 409 when the daily evaluation has changed it since.",
+            "format": "date-time"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the action will not be done."
+          }
+        },
+        "description": "Rejecting a recommendation."
       },
       "ReopenTicketRequest": {
         "required": [
