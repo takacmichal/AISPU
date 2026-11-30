@@ -81,6 +81,34 @@ Hodnoty `<…>` sú id vypísané skriptom `reset-demo.py` na konci behu.
 | 10 | 1 min | Operátor | **Detekcia anomálií:** sekcia alarmov na tej istej stránke. | Prebiehajúci alarm podvýroby: medián cca 55 % predikcie, odhad straty v kWh, závažnosť Medium. | UI |
 | 11 | 1 min | Operátor | **Tiket:** frontend `/tickets`, tiket „Podvýroba: FVE 9,9 kWp Novak (demo)“. | Tiket s pôvodom `AnomalyDetected`, popis s dôkazmi po hodinách. Nadväzuje BPMN proces #68. | UI |
 
+## Zadanie 2: od rizika po tiket (cca 5 min)
+
+Issue #480. Scenár potrebuje reset s výrobou a hodnotenie rizika (pozri [Predpoklady a príprava](#predpoklady-a-príprava)). Prihlásenie: `operator@demo.solarops.local`. Prezentácia: [solarops-zadanie-2.pptx](../prezentacia/solarops-zadanie-2.pptx). Mená v aplikácii sú bez diakritiky (Gajdos, Vargova, Novak).
+
+| # | Čas | Čo urobiť | Očakávaný výsledok | Čo povedať |
+|---|---|---|---|---|
+| 1 | 1 min | **Údržba → Riziká** | Gajdos je navrchu so štítkom „Upozornenie“, Vargova a Lacko sú „Pod prahom“. Novak chýba. | Riziko je skóre od 0 do 1, nie pravdepodobnosť. Novákov deň má alarm, ten rieši tiket z alarmu. |
+| 2 | 1 min | Kliknúť na **Gajdos** | Skóre 0,56 pri prahu 0,45, príčina Tienenie, pravdepodobnosti tried a graf vývoja (po resete má jediný bod). | Príčinu treba overiť: porucha príde asi po 14 % upozornení. |
+| 3 | 1 min | V detaile prejsť na **kartu odporúčania** | „Kontrola panelov zákazníkom zo zeme“, náklad 4,20 €, strata, čistý prínos, termín, priorita a zdôvodnenie. | Drahší zásah sa neoplatí. Pravidlá povolia lacné overenie do 15 €, aj keď ho ušetrená energia nezaplatí. |
+| 4 | 1 min | **Schváliť** a potvrdiť | Stav „Schválené“ a tlačidlo „Otvoriť servisný tiket“. | Rozhoduje človek a rozhodnutie je konečné. Zamietnutie vyžaduje dôvod, ukážeme len text v okne a zrušíme ho (ešte pred schválením). |
+| 5 | 1 min | **Otvoriť servisný tiket** | Nový tiket „Údržba: FVE 9,0 kWp Gajdos (demo)“ s opatrením, príčinou, termínom a upozornením, že ide o predikciu. Zdôvodnenie so sumami je v internom komentári. | Zákazník v tikete nevidí interné náklady. |
+
+**Pred prezentáciou:**
+- Skontrolovať kroky 1 až 3, ale **neschvaľovať ani nezamietať**. Rozhodnutie sa nedá vrátiť a pre rovnakú príčinu sa 14 dní nenavrhne nič nové. Ďalšia ukážka potrebuje nový reset.
+- Ak bol reset deň vopred, riziká majú štítok **„Staršie“** a detail upozorní, že hodnotenie nie je z posledného ukončeného dňa. Je to správne, odporúčanie sa dá schváliť.
+- Reset tesne pred prezentáciou nie je vhodný: najprv zmaže fungujúce dáta a výsledok závisí od počasia.
+
+**Plán B:**
+- **Bez upozornenia u Gajdoša:** ukázať skutočné riziko a prepočet 52 termínov (tienenie malo upozornenie 51×) a povedať, že ide o simulované dáta. Výsledky neupravovať.
+- **Odporúčanie už niekto schválil:** Údržba → Odporúčania → Stav „Schválené“. Karta má stále odkaz na tiket.
+- **Azure nefunguje:** prezentovať snímky 2 až 7. Ak je vopred pripravené lokálne prostredie s resetom a modelom, ukázať ho tam.
+
+**Otázky, ktoré môžu prísť:**
+- *Prečo odporúčate niečo so záporným prínosom?* Je to lacné overenie upozornenia, nie investícia (ADR #462, pravidlo 5).
+- *Prečo nie 56 %?* Model sa učil na dátach s viacerými poruchami ako v skutočnosti. Meraná úspešnosť upozornení je asi 14 %.
+- *Prečo Lacko nemá upozornenie?* Dážď aspoň 5 mm panely očistí (ADR #187), 26. 11. spadlo 15,6 mm.
+- *Sú dáta reálne?* Výroba v trénovacích dátach áno (DKASC), poruchy sú syntetické. Deväť polí s reálnymi epizódami slúžilo len na overenie. Demo elektrárne sú simulované zo skutočného počasia.
+
 ## Plán B
 
 - **API padne alebo DB nie je dostupná:** `docker compose up -d postgres`, reštart API, `python3 scripts/demo/reset-demo.py`. Ak ani to, ukázať `.http` súbory a pripravené snímky obrazovky.
@@ -138,3 +166,16 @@ Kontrola len na čítanie (bez zmien dát) na nasadenom API po resete s výrobou
 | Studený štart | API aj web majú `minReplicas 0`: prvá požiadavka po nečinnosti trvá 20 až 30 s. Pred obhajobou nastaviť 1 repliku (`infra/README.md`). |
 
 Celé prejdenie scenára klikaním vo frontende (kroky 0 až 11) treba urobiť pred obhajobou ručne. Kroky 2 až 7 menia dáta Kováčovej, po skúške preto znova spustiť reset.
+
+## Kontrola v Azure (2026-11-30)
+
+Po `infra/deploy.sh` a `reset-demo.py --remote` (3,5 minúty) boli jednorazovo spustené joby `solarops-weather` a `solarops-maintenance-risk`. Odporúčanie zostalo neschválené pre demo.
+
+| Čo | Výsledok |
+|---|---|
+| Riziká za 29. 11. (API) | OK, Gajdoš 0,5596 (tienenie), Lacko 0,2531 a Vargová 0,2163, rovnako ako lokálne. Novákov deň s alarmom sa preskočil. |
+| Odporúčanie | OK, Gajdoš: kontrola panelov zákazníkom, náklad 4,20 €, čistý prínos −4,09 €, termín 5. 12. 2026, priorita nízka, stav `Proposed`. |
+| Alarm a tiket | OK, prebiehajúci alarm a tiket Nováka. |
+| Web ako operátor (headless Chrome) | OK, kroky 1 až 3 bez chýb, tlačidlá Schváliť a Zamietnuť sú dostupné. |
+| Kroky 4 a 5 | V Azure neklikané. Lokálne so skutočným API a modelom prešli (#476). |
+| Prevádzka | API, web a ML majú 1 repliku. Pravidelné plány jobov sú vypnuté (`0 0 31 2 *`). Dočasné pravidlo firewallu je zmazané. |
