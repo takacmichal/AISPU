@@ -117,6 +117,8 @@ curl -s localhost:8000/v1/maintenance/risk -H 'Content-Type: application/json' -
 - **Chyby** (`application/problem+json`): 422 pri neplatnom vstupe, 503 ak model chýba, nedá sa stiahnuť, je poškodený alebo nesedí verzia scikit-learn či zoznam príznakov. Ďalšia požiadavka načítanie skúsi znova. Náhradný model neexistuje. Na ostatné endpointy ani `/health` chýbajúci model nemá vplyv.
 - **Obmedzenia:** dni s otvoreným alarmom podvýroby (ADR #194) treba preskočiť, v tréningu nie sú. Pravdepodobnosti sú nadhodnotené, lebo porúch je v dátach viac ako v skutočnosti (ADR #461). Tréning pokrýva len polia s 5,0 až 6,3 kWp a vekom 6 až 16 rokov v Alice Springs, inde model extrapoluje.
 
+**Príznaky počíta backend:** `DailyFeatureBuilder` (C#, #471) musí dávať to isté ako `daily_features`. Stráži to `tests/test_feature_parity.py` a C# test na spoločnom súbore `tests/SolarOps.Api.Tests/Unit/Maintenance/daily-features.json`. Po zámernej zmene príznakov ho obnov cez `UPDATE_FEATURE_FIXTURE=1 uv run pytest tests/test_feature_parity.py`, uprav C# kód a pretrénuj model.
+
 **Odkiaľ sa model berie:** image obsahuje len kód a závislosti, model nie (ADR #201, bod 3).
 
 | Prostredie | Zdroj |

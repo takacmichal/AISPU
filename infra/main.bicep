@@ -76,6 +76,7 @@ var names = {
   web: '${prefix}-web'
   migrateJob: '${prefix}-migrate'
   mlJob: '${prefix}-ml-analysis'
+  riskJob: '${prefix}-maintenance-risk'
   weatherJob: '${prefix}-weather'
 }
 
@@ -272,8 +273,9 @@ var backendEnv = [
   { name: 'Ml__BaseUrl', value: 'http://${names.ml}' }
   // The ML service scales to zero and needs time to start.
   { name: 'Ml__TimeoutSeconds', value: '60' }
-  // The schedules run as the ml-analysis and weather jobs, not inside the API (ADR #277).
+  // The schedules run as the ml-analysis, maintenance-risk and weather jobs, not inside the API (ADR #277).
   { name: 'Ml__AnalysisEnabled', value: 'false' }
+  { name: 'Maintenance__Enabled', value: 'false' }
   { name: 'Weather__Enabled', value: 'false' }
 ]
 var backendResources = { cpu: json('0.5'), memory: '1Gi' }
@@ -427,6 +429,30 @@ resource mlJob 'Microsoft.App/jobs@2024-03-01' = {
     template: {
       containers: [
         { name: 'ml-analysis', image: apiImage, args: ['--job', 'ml-analysis'], env: backendEnv, resources: backendResources }
+      ]
+    }
+  }
+  dependsOn: [secretsReader]
+}
+
+// Daily fault risk of the previous local day (#471). A retry only evaluates the same day again.
+resource riskJob 'Microsoft.App/jobs@2024-03-01' = {
+  name: names.riskJob
+  location: location
+  identity: userIdentity
+  properties: {
+    environmentId: environment.id
+    configuration: {
+      triggerType: 'Schedule'
+      replicaTimeout: 900
+      replicaRetryLimit: 1
+      scheduleTriggerConfig: { cronExpression: '30 4 * * *', parallelism: 1, replicaCompletionCount: 1 }
+      secrets: backendSecrets
+      registries: registries
+    }
+    template: {
+      containers: [
+        { name: 'maintenance-risk', image: apiImage, args: ['--job', 'maintenance-risk'], env: backendEnv, resources: backendResources }
       ]
     }
   }

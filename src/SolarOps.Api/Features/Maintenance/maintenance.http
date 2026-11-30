@@ -1,0 +1,24 @@
+# Fault risk of the installations (#471). The results come from the daily evaluation:
+#   dotnet run --project src/SolarOps.Api -- --job maintenance-risk
+# (the ML service must run with a stored risk model, see ml/README.md, and Ml:BaseUrl point to it).
+# Port matches launchSettings.json (http profile). Paste a bearer token from POST /api/auth/login.
+@baseUrl = http://localhost:5080
+@token = paste-access-token
+@installationId = 00000000-0000-0000-0000-000000000000
+@assessmentId = 00000000-0000-0000-0000-000000000000
+
+### Latest risk of every installation, the highest first (a customer gets only its own)
+GET {{baseUrl}}/api/maintenance/risks
+Authorization: Bearer {{token}}
+
+### Filtered by cause and name, sorted by the evaluated day
+GET {{baseUrl}}/api/maintenance/risks?cause=Soiling&q=nitra&sortBy=day&sortDir=desc&page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### One assessment with the probabilities of all classes
+GET {{baseUrl}}/api/maintenance/risks/{{assessmentId}}
+Authorization: Bearer {{token}}
+
+### Risk of one installation over the last 30 days, oldest first
+GET {{baseUrl}}/api/installations/{{installationId}}/maintenance-risks?days=30
+Authorization: Bearer {{token}}

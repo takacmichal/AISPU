@@ -77,6 +77,46 @@ public sealed class MlServiceClientTests
     }
 
     [Fact]
+    public async Task PredictAsync_DoesNotSendPrecipitation_TheServiceRejectsUnknownFields()
+    {
+        var handler = new StubHandler(_ => Json(PredictionBody));
+        var request = Prediction with { Weather = [Prediction.Weather[0] with { PrecipitationMm = 1.2 }] };
+
+        await Client(handler).PredictAsync(request, CancellationToken.None);
+
+        Assert.DoesNotContain("precipitation", Assert.Single(handler.Requests).Body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task AssessRiskAsync_SendsTheLocalDateAndNullFeatures_AndParsesResponse()
+    {
+        var handler = new StubHandler(_ => Json("""
+            {"installationId":"7f3c2d9e-1b4a-4c55-9a1e-2d6f0b8e1a10","localDate":"2026-06-21","modelVersion":"20261130-random_forest-ee0e0640",
+             "probabilities":{"none":0.9,"soiling":0.1,"shading":0.0,"string_outage":0.0,"derating":0.0,"inverter_fault":0.0},
+             "risk":0.1,"riskThreshold":0.45,"likelyCause":null}
+            """));
+        var features = new MlDailyFeatures(
+            1, null, null, null, null, null, 0, 0, 0.97, 8, 0.99, 0, 1, 0, 45, 3, 6, 5, 10, 5.5, 8);
+
+        var result = await Client(handler).AssessRiskAsync(
+            new MlRiskRequest(InstallationId, new DateOnly(2026, 6, 21), features), CancellationToken.None);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("http://ml.test/v1/maintenance/risk", request.Uri.ToString());
+        using var body = JsonDocument.Parse(request.Body);
+        Assert.Equal("2026-06-21", body.RootElement.GetProperty("localDate").GetString());
+        // The rolling features are required by the service even when null.
+        foreach (var name in new[] { "rMed7", "rMin7", "rMed30", "rSlope14", "rSlope30" })
+        {
+            Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("features").GetProperty(name).ValueKind);
+        }
+
+        Assert.Equal("20261130-random_forest-ee0e0640", result.ModelVersion);
+        Assert.Equal(0.9, result.Probabilities["none"]);
+        Assert.Null(result.LikelyCause);
+    }
+
+    [Fact]
     public async Task DetectAsync_SendsNullActualPower_BecauseTheFieldIsRequired()
     {
         var handler = new StubHandler(_ => Json(DetectionBody));

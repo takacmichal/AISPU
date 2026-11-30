@@ -30,6 +30,7 @@ public sealed class MlAnalysisModule : IModule
                 client.Timeout = TimeSpan.FromSeconds(Math.Max(1, settings.TimeoutSeconds));
             });
 
+        services.AddScoped<PlantParametersLoader>();
         services.AddScoped<IMlAnalysisService, MlAnalysisService>();
         services.AddSingleton<IMlScheduledAnalysis, MlScheduledAnalysis>();
         services.AddHostedService<MlAnalysisBackgroundService>();

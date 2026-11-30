@@ -1557,6 +1557,77 @@ namespace SolarOps.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("installation_revision_reports", (string)null);
                 });
 
+            modelBuilder.Entity("SolarOps.Api.Features.Maintenance.MaintenanceRiskAssessment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AssessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assessed_at");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<double>("DeratingProbability")
+                        .HasColumnType("double precision")
+                        .HasColumnName("derating_probability");
+
+                    b.Property<Guid>("InstallationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("installation_id");
+
+                    b.Property<double>("InverterFaultProbability")
+                        .HasColumnType("double precision")
+                        .HasColumnName("inverter_fault_probability");
+
+                    b.Property<string>("LikelyCause")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("likely_cause");
+
+                    b.Property<string>("ModelVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model_version");
+
+                    b.Property<double>("NoneProbability")
+                        .HasColumnType("double precision")
+                        .HasColumnName("none_probability");
+
+                    b.Property<double>("Risk")
+                        .HasColumnType("double precision")
+                        .HasColumnName("risk");
+
+                    b.Property<double>("RiskThreshold")
+                        .HasColumnType("double precision")
+                        .HasColumnName("risk_threshold");
+
+                    b.Property<double>("ShadingProbability")
+                        .HasColumnType("double precision")
+                        .HasColumnName("shading_probability");
+
+                    b.Property<double>("SoilingProbability")
+                        .HasColumnType("double precision")
+                        .HasColumnName("soiling_probability");
+
+                    b.Property<double>("StringOutageProbability")
+                        .HasColumnType("double precision")
+                        .HasColumnName("string_outage_probability");
+
+                    b.HasKey("Id")
+                        .HasName("pk_maintenance_risk_assessments");
+
+                    b.HasIndex("InstallationId", "Day")
+                        .IsUnique()
+                        .HasDatabaseName("ix_maintenance_risk_assessments_installation_id_day");
+
+                    b.ToTable("maintenance_risk_assessments", (string)null);
+                });
+
             modelBuilder.Entity("SolarOps.Api.Features.MlIntegration.StoredPrediction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1596,6 +1667,14 @@ namespace SolarOps.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("model_version");
+
+                    b.Property<double?>("PrecipitationMm")
+                        .HasColumnType("double precision")
+                        .HasColumnName("precipitation_mm");
+
+                    b.Property<double?>("TemperatureC")
+                        .HasColumnType("double precision")
+                        .HasColumnName("temperature_c");
 
                     b.HasKey("Id")
                         .HasName("pk_production_predictions");
@@ -2572,6 +2651,10 @@ namespace SolarOps.Api.Infrastructure.Persistence.Migrations
                     b.Property<double>("Longitude")
                         .HasColumnType("double precision")
                         .HasColumnName("longitude");
+
+                    b.Property<double?>("PrecipitationMm")
+                        .HasColumnType("double precision")
+                        .HasColumnName("precipitation_mm");
 
                     b.Property<double?>("ShortwaveRadiationWm2")
                         .HasColumnType("double precision")

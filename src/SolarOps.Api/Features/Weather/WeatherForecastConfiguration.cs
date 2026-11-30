@@ -19,6 +19,7 @@ internal sealed class WeatherForecastConfiguration : IEntityTypeConfiguration<We
         builder.Property(x => x.CloudCoverPercent).HasColumnName("cloud_cover_percent");
         builder.Property(x => x.TemperatureC).HasColumnName("temperature_c");
         builder.Property(x => x.WindSpeedMs).HasColumnName("wind_speed_ms");
+        builder.Property(x => x.PrecipitationMm).HasColumnName("precipitation_mm");
         builder.Property(x => x.Latitude).HasColumnName("latitude");
         builder.Property(x => x.Longitude).HasColumnName("longitude");
         builder.Property(x => x.FetchedAt).HasColumnName("fetched_at").HasColumnType("timestamp with time zone");
