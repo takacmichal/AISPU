@@ -1,0 +1,126 @@
+/* Maintenance: fault risk list, detail and trend (#475). */
+.risk-note {
+  margin: 0 0 var(--spacing-16);
+  padding: var(--spacing-12) var(--spacing-16);
+  border-radius: var(--radius-inputs);
+  background: var(--color-info-bg);
+  color: var(--color-info);
+}
+
+.risk-note--warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+/* The longest cause is wider than a phone; the toolbar and the native select would otherwise grow with it. */
+.risk-list .list-toolbar__main {
+  min-width: 0;
+}
+
+.risk-list .filter-chip {
+  max-width: 100%;
+}
+
+.risk-list .filter-chip select {
+  min-width: 0;
+}
+
+.risk-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-8);
+  align-items: center;
+}
+
+/* Model versions are long and have no spaces. */
+.risk-model {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+}
+
+/* minmax(0, …): the wide chart must scroll in its card, not stretch the page and squeeze the sidebar. */
+.risk-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-16);
+}
+
+.risk-detail .risk-note {
+  margin: 0;
+}
+
+.risk-detail h3 {
+  margin-top: 0;
+}
+
+.risk-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-8);
+}
+
+.risk-detail__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--spacing-16);
+  align-items: start;
+}
+
+.risk-detail__hint {
+  margin: 0 0 var(--spacing-16);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.risk-classes {
+  display: grid;
+  gap: var(--spacing-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* On phones the chart keeps readable labels and scrolls sideways. */
+.risk-chart__scroll {
+  overflow-x: auto;
+}
+
+.risk-chart__plot {
+  min-width: 560px;
+}
+
+.risk-chart__line {
+  fill: none;
+  stroke: var(--chart-actual);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.risk-chart__point {
+  fill: var(--chart-actual);
+  stroke: var(--color-surface);
+  stroke-width: 2;
+}
+
+.risk-chart__threshold {
+  fill: none;
+  stroke: var(--chart-predicted);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.5;
+}
+
+/* A high score is drawn at the top, so its tooltip opens at the bottom and does not cover the line. */
+.risk-chart__tooltip--low {
+  top: auto;
+  bottom: 36px;
+}
+
+.risk-chart__details {
+  margin-top: var(--spacing-12);
+}
+
+.risk-chart__details summary {
+  cursor: pointer;
+}

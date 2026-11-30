@@ -99,6 +99,7 @@ Modul `Features/Maintenance` (#471) denne vyhodnotí každú monitorovanú inšt
 - **Preskočené dni:** menej ako 4 platné hodiny, chýbajúca teplota, neúplný návrh FVE alebo alarm podvýroby (rieši ho tiket, ADR #461).
 - **Rovnaké príznaky ako pri tréningu:** `DailyFeatureBuilder` musí počítať to isté ako `daily_features` v Pythone. Obe strany sa testujú na spoločnom súbore `tests/SolarOps.Api.Tests/Unit/Maintenance/daily-features.json`, ktorý vytvára `ml/tests/test_feature_parity.py`.
 - **Čítanie:** `GET /api/maintenance/risks`, `GET /api/maintenance/risks/{id}` a `GET /api/installations/{id}/maintenance-risks` (ukážky v `Features/Maintenance/maintenance.http`). ML službu nevolajú.
+- **Frontend (#475):** stránka **Údržba** (`/maintenance`, Admin a Operator) má zoznam s filtrom a zoradením, detail s pravdepodobnosťami tried a graf za 90 dní. Riziko sa zobrazuje ako skóre od 0 do 1, nie v percentách, lebo to nie je pravdepodobnosť poruchy. Upozornenie je len hodnotenie s príčinou: zaokrúhlené skóre 0,45 môže byť ešte pod prahom. Hodnotenie, ktoré nie je z posledného ukončeného dňa, je označené.
 
 ### Odporúčané opatrenia
 

@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/installations/{installationId}/maintenance-risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fault risk of an installation over time
+         * @description Daily assessments of the last `days` days (1 to 366, default 90), oldest first. Days that could not be evaluated are missing: too little data or an underproduction alarm. A customer sees only its own installations (another one is 404).
+         */
+        get: operations["GetInstallationMaintenanceRiskHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/underproduction-alarms": {
         parameters: {
             query?: never;
@@ -1434,6 +1454,83 @@ export interface paths {
         post?: never;
         /** Take a panel out of the string */
         delete: operations["RemovePanelFromString"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest fault risk of every installation
+         * @description Stored results of the daily evaluation, one per installation; the ML service is not called. Filters: cause (Soiling, Shading, StringOutage, Derating, InverterFault), q (installation name, case-insensitive substring). sortBy = risk | day | installationName | likelyCause, sortDir = asc | desc (default risk desc). Defaults: page 1, pageSize 20 (max 100). A customer gets only its own installations.
+         */
+        get: operations["ListMaintenanceRisks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/risks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One fault risk assessment with the probabilities of all classes
+         * @description An assessment of another customer's installation is 404.
+         */
+        get: operations["GetMaintenanceRisk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recommended maintenance actions
+         * @description Created by the daily evaluation from the fault risk (ADR #462); an installation has at most one Proposed. Filters: state (Proposed, Accepted, Rejected), action, q (installation name, case-insensitive substring). sortBy = expectedLossKwh | netBenefitEur | dueOn | createdAt | installationName, sortDir = asc | desc (default expectedLossKwh desc, which is also the order of the priority). Defaults: page 1, pageSize 20 (max 100).
+         */
+        get: operations["ListMaintenanceRecommendations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/recommendations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One recommendation with its costs, benefit, date, priority and rationale */
+        get: operations["GetMaintenanceRecommendation"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2985,6 +3082,26 @@ export interface components {
             /** Format: date-time */
             downloadedAt: string;
         };
+        /** @enum {unknown} */
+        FaultCause: "Soiling" | "Shading" | "StringOutage" | "Derating" | "InverterFault" | null;
+        /**
+         * @description Probability of each class: the fault behind the first daily energy loss of at least 5 % in the next 14 days, or none.
+         *     They are overestimated, because faults are oversampled in the training data (ADR #461).
+         */
+        FaultProbabilities: {
+            /** Format: double */
+            none: number | string;
+            /** Format: double */
+            soiling: number | string;
+            /** Format: double */
+            shading: number | string;
+            /** Format: double */
+            stringOutage: number | string;
+            /** Format: double */
+            derating: number | string;
+            /** Format: double */
+            inverterFault: number | string;
+        };
         /** @description Request for a password reset link. */
         ForgotPasswordRequest: {
             email: string;
@@ -3195,6 +3312,163 @@ export interface components {
             email: string;
             password: string;
         };
+        /**
+         * @description Actions of ADR #462 in the order of its catalog, which decides the last tie.
+         * @enum {unknown}
+         */
+        MaintenanceAction: "Monitor" | "RemoteDiagnostics" | "CustomerCheck" | "PreventiveInspection" | "PanelCleaning" | "TechnicianVisit" | "VegetationTrimming";
+        /** @description Recommended action for an alert of the fault risk (ADR #462). Amounts are in EUR incl. VAT. */
+        MaintenanceRecommendationResponse: {
+            /**
+             * Format: uuid
+             * @description Id of the recommendation.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Installation of the recommendation.
+             */
+            installationId: string;
+            /** @description Name of the installation. */
+            installationName: string;
+            /**
+             * Format: uuid
+             * @description Fault risk assessment it comes from.
+             */
+            assessmentId: string;
+            /**
+             * Format: date
+             * @description Evaluated local day of the assessment.
+             */
+            day: string;
+            /** @description Proposed until a person decides. */
+            state: components["schemas"]["RecommendationState"];
+            /** @description Recommended action. */
+            action: components["schemas"]["MaintenanceAction"];
+            /** @description Rule of the decision table that chose the action. */
+            rule: components["schemas"]["PrescriptionRule"];
+            /** @description Most probable fault. */
+            likelyCause: components["schemas"]["FaultCause"];
+            /**
+             * Format: double
+             * @description Risk reported by the model, not a probability.
+             */
+            risk: number | string;
+            /**
+             * Format: double
+             * @description Alert threshold of the model.
+             */
+            riskThreshold: number | string;
+            /** @description Version of the model. */
+            modelVersion: string;
+            /**
+             * Format: double
+             * @description Share of alerts followed by a fault, used in the calculation.
+             */
+            alertProbability: number | string;
+            /**
+             * Format: double
+             * @description Mean expected energy per day, used in the calculation.
+             */
+            dailyEnergyKwh: number | string;
+            /** @description Enough rain is forecast in the next 48 hours to clean the panels. */
+            rainExpected: boolean;
+            /**
+             * Format: date
+             * @description Nearest planned visit soon enough for a preventive inspection; null without one.
+             */
+            plannedVisitOn: null | string;
+            /**
+             * Format: double
+             * @description Expected loss over the next 14 days.
+             */
+            expectedLossKwh: number | string;
+            /**
+             * Format: double
+             * @description Value of the expected loss.
+             */
+            expectedLossEur: number | string;
+            /**
+             * Format: double
+             * @description Cost of the action.
+             */
+            costEur: number | string;
+            /**
+             * Format: double
+             * @description Expected benefit of the action.
+             */
+            benefitEur: number | string;
+            /**
+             * Format: double
+             * @description Benefit minus cost; negative for a cheap check that the saved energy does not pay for.
+             */
+            netBenefitEur: number | string;
+            /**
+             * Format: date
+             * @description Day until which the action should be done.
+             */
+            dueOn: string;
+            /** @description Priority by the expected loss. */
+            priority: components["schemas"]["ServiceTicketPriority"];
+            /** @description Slovak explanation. */
+            rationale: string;
+            /**
+             * Format: date-time
+             * @description When it was proposed, UTC.
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Last daily evaluation that decided it, UTC.
+             */
+            updatedAt: string;
+        };
+        /** @description Assessments of one installation, oldest first; days that could not be evaluated are missing. */
+        MaintenanceRiskHistoryResponse: {
+            /** Format: uuid */
+            installationId: string;
+            items: components["schemas"]["MaintenanceRiskResponse"][];
+        };
+        /** @description Fault risk of an installation for the 14 days after Day (ADR #461). */
+        MaintenanceRiskResponse: {
+            /**
+             * Format: uuid
+             * @description Id of the assessment.
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Installation of the assessment.
+             */
+            installationId: string;
+            /** @description Name of the installation. */
+            installationName: string;
+            /**
+             * Format: date
+             * @description Evaluated local day (Europe/Bratislava).
+             */
+            day: string;
+            /**
+             * Format: double
+             * @description Probability that any fault comes, 0 to 1. Overestimated; compare it with the threshold and other installations.
+             */
+            risk: number | string;
+            /**
+             * Format: double
+             * @description Alert threshold of the model version.
+             */
+            riskThreshold: number | string;
+            likelyCause: null | components["schemas"]["FaultCause"];
+            /** @description Probability of each class. */
+            probabilities: components["schemas"]["FaultProbabilities"];
+            /** @description Version of the model that evaluated the day. */
+            modelVersion: string;
+            /**
+             * Format: date-time
+             * @description Time of the last run that evaluated the day, UTC.
+             */
+            assessedAt: string;
+        };
         /** @description Reason why the PV plant cannot be built on the site. */
         MarkInfeasibleRequest: {
             reason: null | string;
@@ -3263,6 +3537,46 @@ export interface components {
         /** @description Response of `GET /api/notifications`: at most 50 items, newest first. */
         NotificationListResponse: {
             items: components["schemas"]["NotificationItemResponse"][];
+        };
+        /** @description One page of a list endpoint. */
+        PagedResponseOfMaintenanceRecommendationResponse: {
+            /** @description Items of the requested page. */
+            items: components["schemas"]["MaintenanceRecommendationResponse"][];
+            /**
+             * Format: int32
+             * @description 1-based page number.
+             */
+            page: number | string;
+            /**
+             * Format: int32
+             * @description Requested page size.
+             */
+            pageSize: number | string;
+            /**
+             * Format: int32
+             * @description Number of items matching the filters over all pages.
+             */
+            totalCount: number | string;
+        };
+        /** @description One page of a list endpoint. */
+        PagedResponseOfMaintenanceRiskResponse: {
+            /** @description Items of the requested page. */
+            items: components["schemas"]["MaintenanceRiskResponse"][];
+            /**
+             * Format: int32
+             * @description 1-based page number.
+             */
+            page: number | string;
+            /**
+             * Format: int32
+             * @description Requested page size.
+             */
+            pageSize: number | string;
+            /**
+             * Format: int32
+             * @description Number of items matching the filters over all pages.
+             */
+            totalCount: number | string;
         };
         /** @description A string with its installed panels. long PanelStringResponse.TotalPowerW is the sum of their rated power, computed on read. */
         PanelStringResponse: {
@@ -3334,6 +3648,11 @@ export interface components {
             /** @description ISO 3166-1 alpha-2 country code, default "SK". */
             country?: null | string;
         };
+        /**
+         * @description The rule of the decision table (ADR #462) that chose the action.
+         * @enum {unknown}
+         */
+        PrescriptionRule: "ExpectedRain" | "BestNetBenefit" | "PlannedVisit" | "LowCostCheck" | "NoSuitableAction";
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -3592,6 +3911,11 @@ export interface components {
          * @enum {unknown}
          */
         QuoteStatus: "Draft" | "Sent" | "Accepted" | "Rejected" | "Expired";
+        /**
+         * @description Whether a person has decided about the recommendation; the transitions come with #473.
+         * @enum {unknown}
+         */
+        RecommendationState: "Proposed" | "Accepted" | "Rejected";
         /** @description Payload for `POST /api/contracts/{id}/deposit/pay`. */
         RecordDepositRequest: {
             /**
@@ -4528,6 +4852,48 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetInstallationMaintenanceRiskHistory: {
+        parameters: {
+            query?: {
+                days?: number | string;
+            };
+            header?: never;
+            path: {
+                installationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceRiskHistoryResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     ListAllUnderproductionAlarms: {
         parameters: {
             query?: {
@@ -8063,6 +8429,141 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListMaintenanceRisks: {
+        parameters: {
+            query?: {
+                page?: number | string;
+                pageSize?: number | string;
+                q?: string;
+                sortBy?: string;
+                sortDir?: string;
+                cause?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedResponseOfMaintenanceRiskResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetMaintenanceRisk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceRiskResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListMaintenanceRecommendations: {
+        parameters: {
+            query?: {
+                page?: number | string;
+                pageSize?: number | string;
+                q?: string;
+                sortBy?: string;
+                sortDir?: string;
+                state?: string;
+                action?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedResponseOfMaintenanceRecommendationResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetMaintenanceRecommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceRecommendationResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

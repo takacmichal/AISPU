@@ -49,6 +49,7 @@ export const NAVIGATION: readonly NavItem[] = [
   { path: '/connection-requests', label: 'Pripojenie k distribučke', roles: ['Admin', 'Operator', 'Sales', 'Designer', 'Technician'], group: 'Realizácia' },
   { path: '/monitoring', label: 'Monitoring výroby', roles: ['Admin', 'Operator', 'Technician', 'Designer'], group: 'Realizácia' },
   { path: '/tickets', label: 'Servisné tikety', roles: ['Admin', 'Technician', 'Operator', 'Customer'], group: 'Servis' },
+  { path: '/maintenance', label: 'Údržba', roles: ['Admin', 'Operator'], group: 'Servis' },
   { path: '/my-visits', label: 'Moje výjazdy', roles: ['Technician'], group: 'Servis' },
   { path: '/visit-calendar', label: 'Kalendár výjazdov', roles: ['Admin', 'Operator'], group: 'Servis' },
   { path: '/tickets/new', label: 'Nahlásiť poruchu', roles: ['Admin', 'Technician', 'Operator', 'Customer'], parent: '/tickets', menu: false },

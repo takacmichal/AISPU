@@ -94,6 +94,13 @@ export function NavIcon({ path }: { path: string }) {
           <path d="M10 4.5v7" strokeDasharray="1.25 1.5" />
         </Icon>
       )
+    case '/maintenance':
+      return (
+        <Icon>
+          <path d="M8 1.75 13 3.5v4c0 3-2.1 5.1-5 6.75-2.9-1.65-5-3.75-5-6.75v-4l5-1.75Z" />
+          <path d="M8 5v3.5M8 10.75v.1" />
+        </Icon>
+      )
     case '/my-visits':
       return (
         <Icon>
