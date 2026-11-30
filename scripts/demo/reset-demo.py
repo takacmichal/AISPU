@@ -198,9 +198,10 @@ DELETE FROM connection_requests WHERE customer_id IN (SELECT id FROM demo_custom
 DELETE FROM telemetry_readings WHERE device_id IN
   (SELECT id FROM installation_devices WHERE installation_id IN (SELECT id FROM demo_installations));
 DELETE FROM device_api_keys WHERE installation_id IN (SELECT id FROM demo_installations);
--- Predictions, alarms, fault risks and stored weather have no FK to the installation.
+-- Predictions, alarms, fault risks, recommendations and stored weather have no FK to the installation.
 DELETE FROM production_predictions WHERE installation_id IN (SELECT id FROM demo_installations);
 DELETE FROM underproduction_alarms WHERE installation_id IN (SELECT id FROM demo_installations);
+DELETE FROM maintenance_recommendations WHERE installation_id IN (SELECT id FROM demo_installations);
 DELETE FROM maintenance_risk_assessments WHERE installation_id IN (SELECT id FROM demo_installations);
 DELETE FROM weather_forecasts WHERE installation_id IN (SELECT id FROM demo_installations);
 DELETE FROM panel_strings WHERE installation_id IN (SELECT id FROM demo_installations);

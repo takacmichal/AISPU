@@ -13,7 +13,7 @@ namespace SolarOps.Api.Features.Maintenance;
 public interface IMaintenanceRiskService
 {
     /// <summary>
-    /// Evaluates one local day and stores the result; a repeated call updates the same row. Throws a
+    /// Evaluates one local day and stores the result with the recommendation (#472); a repeated call updates them. Throws a
     /// <see cref="DomainException"/> when the day cannot be evaluated (too little data, open underproduction alarm).
     /// </summary>
     Task AssessAsync(Guid installationId, DateOnly day, CancellationToken ct);
@@ -37,6 +37,7 @@ internal sealed class MaintenanceRiskService(
     IMlServiceClient ml,
     PlantParametersLoader plants,
     IProductionService production,
+    IMaintenanceRecommendationService recommendations,
     ICustomerScope customerScope,
     TimeProvider timeProvider) : IMaintenanceRiskService
 {
@@ -65,16 +66,17 @@ internal sealed class MaintenanceRiskService(
             .Where(i => i.Id == installationId)
             .Select(i => new { i.CommissionedOn, i.CreatedAt })
             .SingleAsync(ct);
+        var hours = await LoadHoursAsync(installationId, day, dayEnd, ct);
         var features = DailyFeatureBuilder.Build(
             day,
-            await LoadHoursAsync(installationId, day, dayEnd, ct),
+            hours,
             await LoadRainAsync(installationId, day, dayEnd, ct),
             plant.RatedPowerW,
             installation.CommissionedOn?.Year ?? installation.CreatedAt.Year,
             Zone);
 
         var evaluation = RiskEvaluation.From(await ml.AssessRiskAsync(new MlRiskRequest(installationId, day, features), ct));
-        await StoreAsync(installationId, day, evaluation, ct);
+        await StoreAsync(installationId, day, evaluation, MeanDailyEnergyKwh(hours, day), ct);
     }
 
     public async Task<PagedResponse<MaintenanceRiskResponse>> ListLatestAsync(PageQuery page, string? cause, CancellationToken ct)
@@ -205,19 +207,37 @@ internal sealed class MaintenanceRiskService(
             .ToDictionary(g => g.Key, g => g.Sum(h => h.Millimetres));
     }
 
-    private async Task StoreAsync(Guid installationId, DateOnly day, RiskEvaluation evaluation, CancellationToken ct)
+    /// <summary>Mean expected energy of the days with predictions among the last 14 (ADR #462).</summary>
+    private static double MeanDailyEnergyKwh(IEnumerable<FeatureHour> hours, DateOnly day)
+    {
+        var zone = Zone;
+        var first = day.AddDays(1 - PrescriptionRules.HorizonDays);
+        // The mean power of an hour in W equals its energy in Wh.
+        return hours
+            .GroupBy(h => DailyFeatureBuilder.LocalDay(h.HourStart, zone))
+            .Where(g => g.Key >= first && g.Key <= day)
+            .Select(g => g.Sum(h => h.ExpectedPowerW) / 1000)
+            .DefaultIfEmpty(0)
+            .Average();
+    }
+
+    private async Task StoreAsync(
+        Guid installationId, DateOnly day, RiskEvaluation evaluation, double dailyEnergyKwh, CancellationToken ct)
     {
         var now = timeProvider.GetUtcNow();
         var stored = await db.Set<MaintenanceRiskAssessment>()
             .FirstOrDefaultAsync(a => a.InstallationId == installationId && a.Day == day, ct);
         if (stored is null)
         {
-            db.Add(MaintenanceRiskAssessment.Create(installationId, day, evaluation, now));
+            stored = MaintenanceRiskAssessment.Create(installationId, day, evaluation, now);
+            db.Add(stored);
         }
         else
         {
             stored.Apply(evaluation, now);
         }
+
+        await recommendations.ProposeAsync(stored, dailyEnergyKwh, ct);
 
         try
         {

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Options;
 using SolarOps.Api.Infrastructure.Identity;
 using SolarOps.Api.Infrastructure.Jobs;
 using SolarOps.Api.Infrastructure.Modules;
@@ -7,7 +8,10 @@ using SolarOps.Api.Infrastructure.Validation;
 
 namespace SolarOps.Api.Features.Maintenance;
 
-/// <summary>Predictive maintenance: the daily fault risk of the installations (#471, ADR #461).</summary>
+/// <summary>
+/// Predictive and prescriptive maintenance: the daily fault risk of the installations (#471, ADR #461) and the actions
+/// recommended for it (#472, ADR #462).
+/// </summary>
 public sealed class MaintenanceModule : IModule
 {
     public void AddServices(IServiceCollection services, IConfiguration configuration)
@@ -17,6 +21,12 @@ public sealed class MaintenanceModule : IModule
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<PrescriptionOptions>()
+            .Bind(configuration.GetSection(PrescriptionOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PrescriptionOptions>, PrescriptionOptionsValidator>();
+
+        services.AddScoped<IMaintenanceRecommendationService, MaintenanceRecommendationService>();
         services.AddScoped<IMaintenanceRiskService, MaintenanceRiskService>();
         services.AddSingleton<IMaintenanceRiskRun, MaintenanceRiskRun>();
         services.AddHostedService<MaintenanceRiskBackgroundService>();
@@ -56,6 +66,26 @@ public sealed class MaintenanceModule : IModule
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireAuthorization(AuthorizationPolicies.ProductionRead);
+
+        // The recommendations contain costs of the company and lead to service tickets, so only those who triage tickets read them.
+        var recommendations = endpoints.MapGroup("/api/maintenance/recommendations")
+            .WithTags("Maintenance")
+            .RequireAuthorization(AuthorizationPolicies.TicketsManage);
+
+        recommendations.MapGet("/", ListRecommendations)
+            .WithName("ListMaintenanceRecommendations")
+            .WithSummary("Recommended maintenance actions")
+            .WithDescription("Created by the daily evaluation from the fault risk (ADR #462); an installation has at most one Proposed. "
+                + "Filters: state (Proposed, Accepted, Rejected), action, q (installation name, case-insensitive substring). "
+                + "sortBy = expectedLossKwh | netBenefitEur | dueOn | createdAt | installationName, sortDir = asc | desc "
+                + "(default expectedLossKwh desc, which is also the order of the priority). Defaults: page 1, pageSize 20 (max 100).")
+            .WithValidation<PageQuery>()
+            .ProducesValidationProblem();
+
+        recommendations.MapGet("/{id:guid}", GetRecommendation)
+            .WithName("GetMaintenanceRecommendation")
+            .WithSummary("One recommendation with its costs, benefit, date, priority and rationale")
+            .ProducesProblem(StatusCodes.Status404NotFound);
     }
 
     internal static async Task<Ok<PagedResponse<MaintenanceRiskResponse>>> ListLatest(
@@ -63,6 +93,14 @@ public sealed class MaintenanceModule : IModule
         TypedResults.Ok(await service.ListLatestAsync(page, cause, ct));
 
     internal static async Task<Ok<MaintenanceRiskResponse>> Get(Guid id, IMaintenanceRiskService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.GetAsync(id, ct));
+
+    internal static async Task<Ok<PagedResponse<MaintenanceRecommendationResponse>>> ListRecommendations(
+        [AsParameters] PageQuery page, string? state, string? action, IMaintenanceRecommendationService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.ListAsync(page, state, action, ct));
+
+    internal static async Task<Ok<MaintenanceRecommendationResponse>> GetRecommendation(
+        Guid id, IMaintenanceRecommendationService service, CancellationToken ct) =>
         TypedResults.Ok(await service.GetAsync(id, ct));
 
     internal static async Task<Ok<MaintenanceRiskHistoryResponse>> GetHistory(
