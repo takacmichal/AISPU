@@ -14,6 +14,7 @@ Všetko je v resource group `solarops-rg` v regióne **Poland Central** (predpla
 | Frontend | `solarops-web` | nginx, verejný, port 8080 |
 | Job `solarops-migrate` | ručne | EF migrácie (`--job migrate`), spúšťa ho `deploy.sh` |
 | Job `solarops-ml-analysis` | každú hodinu (`5 * * * *`, UTC) | analýza inštalácií, alarmy a tikety |
+| Job `solarops-maintenance-risk` | denne o 4:30 UTC | riziko porúch za predošlý deň (#471) |
 | Job `solarops-weather` | denne o 3:30 UTC | predpoveď počasia |
 | PostgreSQL Flexible Server | `solarops-db-<región>-<suffix>` | 16, B1ms, 32 GB, zálohy 7 dní, Italy North |
 | Key Vault | `solarops-kv-<suffix>` | tajomstvá, prístup cez RBAC |
@@ -23,7 +24,7 @@ Všetko je v resource group `solarops-rg` v regióne **Poland Central** (predpla
 | Log Analytics | `solarops-logs` | 30 dní, limit 1 GB denne |
 | Upozornenia | `solarops-alerts`, `solarops-api-5xx`, `solarops-api-restarts`, `solarops-ml-restarts` | e-mail na `SOLAROPS_ALERT_EMAIL` (#168) |
 
-Joby používajú obraz API. Plán ML analýzy a počasia je v API vypnutý (`Ml__AnalysisEnabled=false`, `Weather__Enabled=false`), robia ho joby.
+Joby používajú obraz API. Plán ML analýzy, rizika porúch a počasia je v API vypnutý (`Ml__AnalysisEnabled=false`, `Maintenance__Enabled=false`, `Weather__Enabled=false`), robia ho joby. Job `solarops-maintenance-risk` vytvorí `deploy.sh`; CD (`deploy.yml`) jeho obraz zatiaľ neaktualizuje, nový obraz dostane pri ďalšom `deploy.sh`.
 
 ## Tajomstvá
 

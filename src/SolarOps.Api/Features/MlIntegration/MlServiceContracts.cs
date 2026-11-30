@@ -16,6 +16,7 @@ internal sealed record MlPredictionRequest(Guid InstallationId, MlPlant Plant, I
 internal sealed record MlPlant(double Latitude, double Longitude, double DcCapacityKw, double TiltDeg, double AzimuthDeg, double? DcAcRatio);
 
 // Timestamp: Start of the hour, UTC; the row describes [t, t + 1 h).
+// PrecipitationMm: Never sent (the service rejects unknown fields), only stored with the prediction for the fault risk (#471).
 internal sealed record MlWeatherHour(
     DateTimeOffset Timestamp,
     double GhiWm2,
@@ -23,7 +24,8 @@ internal sealed record MlWeatherHour(
     double DhiWm2,
     double? CloudCoverPct,
     double TemperatureC,
-    double? WindSpeedMs);
+    double? WindSpeedMs,
+    [property: JsonIgnore] double? PrecipitationMm = null);
 
 internal sealed record MlPredictionResponse(string ModelVersion, DateTimeOffset GeneratedAt, IReadOnlyList<MlPredictedHour> Predictions);
 
@@ -76,3 +78,41 @@ internal sealed record MlAlarm(
 
 // Timestamp: END of the hour, UTC.
 internal sealed record MlEvidenceHour(DateTimeOffset Timestamp, double ActualPowerW, double ExpectedPowerW, double Ratio);
+
+// LocalDate: Local day of the features. The service derives the season from it.
+internal sealed record MlRiskRequest(Guid InstallationId, DateOnly LocalDate, MlDailyFeatures Features);
+
+// Features of one local day, defined by daily_features in ml/src/solarops_ml/maintenance/dataset.py and described in the
+// OpenAPI of the service. The rolling ones are required even when null (too short history).
+internal sealed record MlDailyFeatures(
+    double RDay,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? RMed7,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? RMin7,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? RMed30,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? RSlope14,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? RSlope30,
+    double Under95Share,
+    double Under85Share,
+    double RHourMin,
+    int RHourMinLocalH,
+    double WorstWindowRatio,
+    int ZeroHours,
+    double HotRatio,
+    int HotHours,
+    double CellTempMaxC,
+    int DaysSinceRain,
+    double Rain7DMm,
+    double GhiKwhM2,
+    int ValidHours,
+    double Kwp,
+    int AgeYears);
+
+// Probabilities: By class name of the service: none, soiling, shading, string_outage, derating, inverter_fault.
+// Risk: 1 - P(none).
+// LikelyCause: Class name of the most probable fault; null when the risk is below the threshold.
+internal sealed record MlRiskResponse(
+    string ModelVersion,
+    IReadOnlyDictionary<string, double> Probabilities,
+    double Risk,
+    double RiskThreshold,
+    string? LikelyCause);

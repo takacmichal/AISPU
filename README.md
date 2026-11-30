@@ -73,9 +73,10 @@ Jednorazové úlohy pre Container Apps Jobs (ADR #277): API spustené s `--job <
 |---|---|
 | `migrate` | aplikuje EF migrácie; v Azure ju spúšťa CD pred novou revíziou API (API samo migruje len v Development) |
 | `ml-analysis` | jeden beh analýzy inštalácií (pozri Automatické servisné tikety) |
+| `maintenance-risk` | riziko porúch všetkých monitorovaných inštalácií za predošlý deň (pozri Riziko porúch) |
 | `weather-refresh` | jedna obnova predpovede počasia |
 
-Lokálne napr. `dotnet run --project src/SolarOps.Api -- --job migrate`. Úlohy ignorujú `Ml:AnalysisEnabled` a `Weather:Enabled`, tie vypínajú len plán vnútri API (v Azure `false`, plán majú joby).
+Lokálne napr. `dotnet run --project src/SolarOps.Api -- --job migrate`. Úlohy ignorujú `Ml:AnalysisEnabled`, `Maintenance:Enabled` a `Weather:Enabled`, tie vypínajú len plán vnútri API (v Azure `false`, plán majú joby).
 
 Predpoveď počasia (`Weather` sekcia) ťahá Open-Meteo Forecast API. Free tier kľúč nepotrebuje; pri platenom pláne ho nastav cez `Weather__ApiKey` (v docker compose `WEATHER_API_KEY`), nikdy ho necommituj.
 
@@ -88,6 +89,16 @@ Každých `Ml:AnalysisIntervalMinutes` minút (predvolene 60) API analyzuje inš
 - **Kedy:** len z prebiehajúceho alarmu; alarm, ktorý už skončil, tiket nezakladá. Tiket má pôvod `AnomalyDetected`, odchýlku a dôkazy po hodinách.
 - **Bez duplicít:** ak má inštalácia otvorený tiket (nie `Resolved` ani `Closed`), nový nevznikne a alarm sa na ňom zapíše ako interný komentár. Prednosť má tiket z detekcie. Jeden alarm patrí jednému tiketu, opakovaný beh nič nepridáva.
 - **Priorita:** základ určuje závažnosť z detekcie (ADR #194). Odhadovaná strata ju môže zvýšiť: od `Ml:TicketMediumLostKwh` (10 kWh) aspoň Medium, od `Ml:TicketHighLostKwh` (50 kWh) High. Keď alarmu priorita neskôr stúpne, zvýši sa aj na jeho otvorenom tikete a pribudne interný komentár. Priorita znížená operátorom ostane, kým alarmu znova nestúpne.
+
+### Riziko porúch
+
+Modul `Features/Maintenance` (#471) denne vyhodnotí každú monitorovanú inštaláciu za **predošlý lokálny deň** (Europe/Bratislava). Výsledok je riziko poruchy v nasledujúcich 14 dňoch, pravdepodobnosti tried, predpokladaná príčina a verzia modelu. Pre inštaláciu a deň existuje jeden záznam, opakovaný beh ho aktualizuje.
+
+- **Spúšťanie:** API každých `Maintenance:CheckIntervalMinutes` minút (predvolene 60) doplní chýbajúce hodnotenia, ak je nastavené `Ml:BaseUrl` a `Maintenance:Enabled` nie je `false`. Reštart ani výpadok ML služby tak deň nevynechá. Úloha `maintenance-risk` (v Azure denný job) vyhodnotí všetky inštalácie znova. ML služba potrebuje uložený model rizika ([`ml/README.md`](ml/README.md)), inak vracia 503 a beh sa skončí.
+- **Vstup:** 30 dní uložených predikcií (očakávaný výkon, GHI, teplota) a telemetrie, zrážky za 365 dní. Hodina s menej ako 9 z 12 vzoriek sa berie ako chýbajúca. Teplota a zrážky sa ukladajú pri predikcii, lebo predpoveď počasia sa denne prepisuje. Dni s predikciou spred #471 teplotu nemajú a nedajú sa vyhodnotiť; po doplnení počasia (`POST /api/weather/backfill`) ich doplní `POST /api/installations/{id}/analysis/past`.
+- **Preskočené dni:** menej ako 4 platné hodiny, chýbajúca teplota, neúplný návrh FVE alebo alarm podvýroby (rieši ho tiket, ADR #461).
+- **Rovnaké príznaky ako pri tréningu:** `DailyFeatureBuilder` musí počítať to isté ako `daily_features` v Pythone. Obe strany sa testujú na spoločnom súbore `tests/SolarOps.Api.Tests/Unit/Maintenance/daily-features.json`, ktorý vytvára `ml/tests/test_feature_parity.py`.
+- **Čítanie:** `GET /api/maintenance/risks`, `GET /api/maintenance/risks/{id}` a `GET /api/installations/{id}/maintenance-risks` (ukážky v `Features/Maintenance/maintenance.http`). ML službu nevolajú.
 
 ## Časté chyby
 

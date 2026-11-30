@@ -21,7 +21,7 @@ public sealed class JobsTests(PostgresFixture postgres) : IClassFixture<Postgres
 
         var names = scope.ServiceProvider.GetServices<IJob>().Select(j => j.Name).Order().ToList();
 
-        Assert.Equal(["migrate", "ml-analysis", "weather-refresh"], names);
+        Assert.Equal(["maintenance-risk", "migrate", "ml-analysis", "weather-refresh"], names);
     }
 
     [Fact]
@@ -60,6 +60,12 @@ public sealed class JobsTests(PostgresFixture postgres) : IClassFixture<Postgres
     {
         // The test host has no Ml:BaseUrl; a job that cannot reach the service must not report success.
         Assert.Equal(JobRunner.Failed, await _factory.Services.RunJobAsync("ml-analysis"));
+    }
+
+    [Fact]
+    public async Task MaintenanceRisk_WithoutMlService_Fails()
+    {
+        Assert.Equal(JobRunner.Failed, await _factory.Services.RunJobAsync("maintenance-risk"));
     }
 
     [Fact]

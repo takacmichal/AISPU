@@ -13,7 +13,8 @@ public sealed record WeatherForecastPoint(
     double? DiffuseRadiationWm2,
     double? CloudCoverPercent,
     double? TemperatureC,
-    double? WindSpeedMs);
+    double? WindSpeedMs,
+    double? PrecipitationMm = null);
 
 /// <summary>Provider-independent source of an hourly weather forecast for a location.</summary>
 public interface IWeatherForecastClient
@@ -22,14 +23,14 @@ public interface IWeatherForecastClient
 }
 
 /// <summary>
-/// Open-Meteo Forecast API client (ADR-180). Requests hourly GHI/DNI/DHI, cloud cover, temperature and wind in
-/// UTC and SI units. The optional paid-plan key is appended only when configured.
+/// Open-Meteo Forecast API client (ADR-180). Requests hourly GHI/DNI/DHI, cloud cover, temperature, wind and
+/// precipitation in UTC and SI units. The optional paid-plan key is appended only when configured.
 /// </summary>
 internal sealed class OpenMeteoWeatherForecastClient(HttpClient http, IOptions<WeatherOptions> options) : IWeatherForecastClient
 {
     /// <summary>Hourly variables shared with the archive client; the same names and units in both APIs.</summary>
     internal const string HourlyVariables =
-        "shortwave_radiation,direct_normal_irradiance,diffuse_radiation,cloud_cover,temperature_2m,wind_speed_10m";
+        "shortwave_radiation,direct_normal_irradiance,diffuse_radiation,cloud_cover,temperature_2m,wind_speed_10m,precipitation";
 
     public async Task<IReadOnlyList<WeatherForecastPoint>> GetForecastAsync(
         double latitude,
@@ -88,10 +89,13 @@ internal sealed class OpenMeteoWeatherForecastClient(HttpClient http, IOptions<W
         var cloudCover = ReadArray(hourly, "cloud_cover");
         var temperature = ReadArray(hourly, "temperature_2m");
         var windSpeed = ReadArray(hourly, "wind_speed_10m");
+        // Only the fault risk needs the rain (#471), so a response without it still gives a usable forecast.
+        JsonElement? precipitation = hourly.TryGetProperty("precipitation", out _) ? ReadArray(hourly, "precipitation") : null;
 
         var length = times.GetArrayLength();
         if (new[] { shortwave, directNormal, diffuse, cloudCover, temperature, windSpeed }
-            .Any(array => array.GetArrayLength() != length))
+            .Any(array => array.GetArrayLength() != length)
+            || (precipitation is { } rain && rain.GetArrayLength() != length))
         {
             throw new InvalidOperationException("Open-Meteo hourly arrays have different lengths.");
         }
@@ -106,7 +110,8 @@ internal sealed class OpenMeteoWeatherForecastClient(HttpClient http, IOptions<W
                 ReadNumber(diffuse, i),
                 ReadNumber(cloudCover, i),
                 ReadNumber(temperature, i),
-                ReadNumber(windSpeed, i)));
+                ReadNumber(windSpeed, i),
+                precipitation is { } mm ? ReadNumber(mm, i) : null));
         }
 
         return points;
