@@ -117,6 +117,24 @@ Denné hodnotenie rizika zároveň rozhodne o opatrení podľa ADR #462 (#472). 
 - **Pauza:** po rozhodnutí sa pre rovnakú príčinu `DecisionPauseDays` (14) lokálnych dní neodporučí nič nové. Iná príčina pauzu nemá.
 - **Frontend (#476):** Údržba má záložku **Odporúčania** (`/maintenance/recommendations`) s filtrom podľa stavu. Rovnaká karta je aj v detaile rizika, ku ktorému odporúčanie patrí. Po schválení ukáže odkaz na tiket. Po 409 sa odporúčanie načíta znova a karta po slovensky vysvetlí, čo sa zmenilo, lebo text z API je po anglicky. `updatedAt` sa posiela ako pôvodný text.
 
+### AI asistent (Gemini)
+
+Modul `Features/Assistant` volá Gemini API (`generateContent`, model `Gemini:Model`, predvolene `gemini-3.8-flash`). Bez kľúča API normálne beží a endpointy asistenta vracajú 503.
+
+- **Chat** `POST /api/assistant/chat` (každá rola): klient posiela celú konverzáciu `{ "messages": [{ "role": "user" | "model", "text": "…" }] }`. Posledná správa musí byť od používateľa. Asistent číta dáta len cez nástroje určené iba na čítanie, ktoré bežia pod aktuálnym používateľom. Ide o inštalácie, výrobu, riziká porúch, odporúčania a tikety. Model dostane nástroj, len ak rola spĺňa politiku príslušného endpointu. Zákazník tak cez `ICustomerScope` vidí len svoje dáta. Asistent nič nevytvára ani nemení.
+- **Vysvetlenie rizika** `POST /api/assistant/risks/{assessmentId}/explanation` (`ProductionRead`) a **návrh tiketu** `POST /api/assistant/recommendations/{id}/ticket-draft` (`TicketsManage`, nič nezakladá).
+- **Ochrana:** validácia vstupu (počet a dĺžka správ) a odstránenie riadiacich znakov. Systémové pokyny sú pevné a text používateľa do nich nikdy nejde. Limit `Gemini:RateLimitPerMinute` (10) požiadaviek za minútu platí na používateľa (429). Bezpečnostné filtre Gemini sú nastavené na `BLOCK_MEDIUM_AND_ABOVE`. Zablokovaná požiadavka dostane pevné slovenské odmietnutie. Z odpovede sa odstráni HTML, skryjú sa e-maily a telefónne čísla a dĺžka sa obmedzí. Výsledky nástrojov neobsahujú mená, kontakty ani adresy (len mesto). Log obsahuje len metadáta (používateľ, endpoint, nástroje, dôvod ukončenia, trvanie), nikdy text otázky, odpovede ani kľúč.
+- **Kľúč** (Google AI Studio) je tajomstvo a nepatrí do gitu ani do `appsettings*.json`:
+
+```bash
+# lokálne (dotnet run)
+dotnet user-secrets set "Gemini:ApiKey" "<kľúč>" --project src/SolarOps.Api
+# docker compose: GEMINI_API_KEY=<kľúč> v .env (ignorovaný), compose ho pošle ako Gemini__ApiKey
+# Azure: SOLAROPS_GEMINI_API_KEY=<kľúč> v infra/.env, deploy.sh ho uloží do Key Vault (gemini-api-key), viď infra/README.md
+```
+
+Ostatné nastavenia sú v sekcii `Gemini` v `appsettings.json` (model, timeout 30 s, najviac 5 kôl volaní nástrojov, `MaxOutputTokens`, `ThinkingLevel`, limity správ). Ukážkové požiadavky sú v `src/SolarOps.Api/Features/Assistant/assistant.http`.
+
 ## Časté chyby
 
 | Príznak | Príčina a riešenie |
