@@ -10,6 +10,9 @@ param apiImage = readEnvironmentVariable('SOLAROPS_API_IMAGE')
 param mlImage = readEnvironmentVariable('SOLAROPS_ML_IMAGE')
 param webImage = readEnvironmentVariable('SOLAROPS_WEB_IMAGE')
 
+// Upload the version to Blob Storage first (infra/README.md). Rollback: set an older version and deploy.
+param maintenanceModelVersion = '20261130-random_forest-ee0e0640'
+
 param postgresAdminPassword = readEnvironmentVariable('SOLAROPS_POSTGRES_PASSWORD')
 param jwtSigningKey = readEnvironmentVariable('SOLAROPS_JWT_SIGNING_KEY')
 param adminPassword = readEnvironmentVariable('SOLAROPS_ADMIN_PASSWORD')

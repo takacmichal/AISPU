@@ -1,5 +1,7 @@
 """FastAPI application of the SolarOps ML service."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -8,14 +10,24 @@ from fastapi.responses import JSONResponse
 
 from solarops_ml import __version__
 from solarops_ml.detection.api import router as detection_router
+from solarops_ml.maintenance.api import preload_model
+from solarops_ml.maintenance.api import router as maintenance_router
 from solarops_ml.prediction.registry import ModelLoadError
 from solarops_ml.prediction.service import StoreDep, router
 
 PROBLEM_JSON = "application/problem+json"
 
-app = FastAPI(title="SolarOps ML", version=__version__)
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    preload_model()
+    yield
+
+
+app = FastAPI(title="SolarOps ML", version=__version__, lifespan=lifespan)
 app.include_router(router)
 app.include_router(detection_router)
+app.include_router(maintenance_router)
 
 
 def _problem(status: int, title: str, **extra: object) -> JSONResponse:

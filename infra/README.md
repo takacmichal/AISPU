@@ -17,7 +17,8 @@ Všetko je v resource group `solarops-rg` v regióne **Poland Central** (predpla
 | Job `solarops-weather` | denne o 3:30 UTC | predpoveď počasia |
 | PostgreSQL Flexible Server | `solarops-db-<región>-<suffix>` | 16, B1ms, 32 GB, zálohy 7 dní, Italy North |
 | Key Vault | `solarops-kv-<suffix>` | tajomstvá, prístup cez RBAC |
-| Managed identity | `solarops-identity` | aplikácie a joby ňou čítajú tajomstvá z Key Vault |
+| Storage Account | `solaropsst<suffix>` | súkromný kontajner `models` s ML modelmi, bez kľúčov, prístup len cez RBAC ([`models.bicep`](models.bicep), #469) |
+| Managed identity | `solarops-identity` | aplikácie a joby ňou čítajú tajomstvá z Key Vault, ML služba modely z Blob Storage |
 | Managed identity | `solarops-deploy` | CD pipeline sa ňou prihlasuje cez OIDC, Contributor len na `solarops-rg` |
 | Log Analytics | `solarops-logs` | 30 dní, limit 1 GB denne |
 | Upozornenia | `solarops-alerts`, `solarops-api-5xx`, `solarops-api-restarts`, `solarops-ml-restarts` | e-mail na `SOLAROPS_ALERT_EMAIL` (#168) |
@@ -36,7 +37,7 @@ Bicep ich zapíše do Key Vault (`postgres-connection`, `jwt-signing-key`, `admi
 
 ## Nasadenie
 
-Predpoklady: `az login` do predplatného Azure for Students, zaregistrovaní provideri `Microsoft.App`, `Microsoft.DBforPostgreSQL` a `Microsoft.KeyVault`, obrazy API a ML v registri (zo CD #161 a #162, napr. `ghcr.io/takacmichal/aispu-api:<tag>`).
+Predpoklady: `az login` do predplatného Azure for Students, zaregistrovaní provideri `Microsoft.App`, `Microsoft.DBforPostgreSQL`, `Microsoft.KeyVault` a `Microsoft.Storage`, obrazy API a ML v registri (zo CD #161 a #162, napr. `ghcr.io/takacmichal/aispu-api:<tag>`).
 
 ```bash
 SOLAROPS_API_IMAGE=ghcr.io/takacmichal/aispu-api:<tag> \
@@ -82,6 +83,38 @@ Overenie šablóny bez vytvárania zdrojov:
 az bicep build --file infra/main.bicep
 az deployment group validate -g <existujúca resource group> --parameters infra/main.bicepparam   # premenné SOLAROPS_* nastavené
 ```
+
+## ML modely v Blob Storage (#469)
+
+Obraz ML služby model neobsahuje (ADR #201). Služba si pri štarte stiahne `models/maintenance-risk/<verzia>/`; verziu určuje `maintenanceModelVersion` v `main.bicepparam`. Verzie sa neprepisujú (ADR #198).
+
+Samotné úložisko sa dá nasadiť bez zásahu do aplikácií, jobov a databázy (treba už existujúcu identitu `solarops-identity`):
+
+```bash
+az provider register -n Microsoft.Storage --wait
+az deployment group create -g solarops-rg -n solarops-models -f infra/models.bicep -p location=polandcentral
+ACCOUNT=$(az deployment group show -g solarops-rg -n solarops-models --query properties.outputs.storageAccountName.value -o tsv)
+```
+
+Nahratie modelu. Kľúče sú vypnuté, preto používateľ raz potrebuje rolu *Storage Blob Data Contributor* na kontajneri (prejaví sa do niekoľkých minút):
+
+```bash
+az role assignment create --role "Storage Blob Data Contributor" \
+  --assignee-object-id "$(az ad signed-in-user show --query id -o tsv)" --assignee-principal-type User \
+  --scope "$(az storage account show -g solarops-rg -n "$ACCOUNT" --query id -o tsv)/blobServices/default/containers/models"
+
+VERSION=20261130-random_forest-ee0e0640   # v metadata.json musí byť "git_dirty": false
+az storage blob upload-batch --account-name "$ACCOUNT" --auth-mode login --overwrite false \
+  -d models --destination-path "maintenance-risk/$VERSION" -s "ml/data/models/maintenance/$VERSION"
+```
+
+**Prvé nasadenie:** identitu a premenné ML služby nastaví až `infra/deploy.sh`, CD mení len obraz. Spusti ho po nahratí modelu a po zostavení obrazu s #469 (`SOLAROPS_ML_IMAGE`). **Nová verzia alebo rollback:** zmeň `maintenanceModelVersion` a spusti `deploy.sh`, alebo rýchlo:
+
+```bash
+az containerapp update -g solarops-rg -n solarops-ml --set-env-vars SOLAROPS_MAINTENANCE_MODEL_VERSION=<verzia>
+```
+
+Hodnotu potom zapíš aj do `main.bicepparam`, inak ju ďalší `deploy.sh` vráti. Ak sa model nenačíta, `POST /v1/maintenance/risk` vracia 503, príčina je v logu `solarops-ml` a predikcia výroby beží ďalej. Cena úložiska je podľa ADR #201 rádovo 0,02 EUR za GB mesačne (jedna verzia má ~50 MB).
 
 ## Prevádzka
 
@@ -131,5 +164,5 @@ az monitor action-group test-notifications create -g solarops-rg --action-group 
 - **Firewall databázy** povoľuje služby Azure (pravidlo `0.0.0.0`), nie len naše prostredie. Container Apps (Consumption) nemajú pevnú odchádzajúcu IP; uzavretie by vyžadovalo VNet.
 - **Prvé nasadenie** môže zlyhať, ak sa priradenie roly pre Key Vault ešte nerozšírilo (aplikácia nevie načítať tajomstvo). Stačí `deploy.sh` spustiť znova.
 - **Rate limiting za proxy:** API dôveruje `X-Forwarded-For` len od proxy Container Apps (`ForwardedHeaders__KnownNetworks__0=100.100.0.0/17`, rezervovaný rozsah infraštruktúry prostredia). Ak by Azure rozsah zmenil, všetci klienti by opäť zdieľali jeden limit prihlásení; adresu proxy ukáže `cat /proc/net/tcp6` v `az containerapp exec`.
-- **ML model:** obraz neobsahuje natrénovaný model, služba počíta nekalibrovaným fyzikálnym modelom (#378).
+- **ML model predikcie výroby:** nie je nahratý, služba počíta nekalibrovaným fyzikálnym modelom (#378). Z Blob Storage sa načítava len model rizika porúch (#469).
 - Application Insights ešte nie je (#167).
