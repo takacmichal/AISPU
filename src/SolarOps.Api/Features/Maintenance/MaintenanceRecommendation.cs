@@ -1,10 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SolarOps.Api.Features.Tickets;
+using SolarOps.Api.Infrastructure.Errors;
 
 namespace SolarOps.Api.Features.Maintenance;
 
-/// <summary>Whether a person has decided about the recommendation; the transitions come with #473.</summary>
+/// <summary>Proposed until a person decides (#473); Accepted and Rejected are final.</summary>
 public enum RecommendationState
 {
     Proposed,
@@ -20,6 +21,7 @@ public enum RecommendationState
 public sealed class MaintenanceRecommendation
 {
     public const int RationaleMaxLength = 2000;
+    public const int ReasonMaxLength = 1000;
 
     private static readonly JsonSerializerOptions CalculationJsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -93,8 +95,62 @@ public sealed class MaintenanceRecommendation
 
     public DateTimeOffset CreatedAt { get; private set; }
 
-    /// <summary>Time of the last daily evaluation that decided it.</summary>
+    /// <summary>
+    /// Time of the last daily evaluation that changed it. It identifies the version a person saw when deciding.
+    /// </summary>
     public DateTimeOffset UpdatedAt { get; private set; }
+
+    public DateTimeOffset? DecidedAt { get; private set; }
+
+    public Guid? DecidedBy { get; private set; }
+
+    public string? RejectionReason { get; private set; }
+
+    /// <summary>The service ticket created or supplemented when the recommendation was accepted.</summary>
+    public Guid? TicketId { get; private set; }
+
+    /// <summary>Throws a <see cref="DomainException"/> (409) unless <see cref="Accept"/> is possible.</summary>
+    public void EnsureCanBeAccepted()
+    {
+        EnsureProposed();
+        if (Action == MaintenanceAction.Monitor)
+        {
+            throw new DomainException("Monitoring needs no approval: there is nothing to do and the next evaluation decides again.");
+        }
+    }
+
+    /// <summary>Proposed to Accepted, with the ticket that handles it.</summary>
+    public void Accept(Guid ticketId, Guid by, DateTimeOffset now)
+    {
+        EnsureCanBeAccepted();
+        State = RecommendationState.Accepted;
+        TicketId = ticketId;
+        DecidedBy = by;
+        DecidedAt = now;
+    }
+
+    /// <summary>Proposed to Rejected, with the reason.</summary>
+    public void Reject(string reason, Guid by, DateTimeOffset now)
+    {
+        EnsureProposed();
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length > ReasonMaxLength)
+        {
+            throw new RequestValidationException("Reason", $"Reason is required and has at most {ReasonMaxLength} characters.");
+        }
+
+        State = RecommendationState.Rejected;
+        RejectionReason = reason.Trim();
+        DecidedBy = by;
+        DecidedAt = now;
+    }
+
+    private void EnsureProposed()
+    {
+        if (State != RecommendationState.Proposed)
+        {
+            throw new DomainException($"The recommendation is already {State}, the decision cannot be changed.");
+        }
+    }
 
     internal static MaintenanceRecommendation Create(
         MaintenanceRiskAssessment assessment, PrescriptionInput input, Prescription result, PrescriptionOptions options, DateTimeOffset now)

@@ -30,6 +30,28 @@ internal static class PrescriptionText
             : text;
     }
 
+    public static string TicketTitle(string installationName)
+    {
+        var title = $"Údržba: {installationName}";
+        return title.Length <= ServiceTicket.TitleMaxLength ? title : title[..ServiceTicket.TitleMaxLength];
+    }
+
+    /// <summary>
+    /// Description of the ticket. The customer sees it, so it has no costs: the rationale goes to an internal comment.
+    /// </summary>
+    public static string TicketDescription(MaintenanceRecommendation recommendation)
+    {
+        var text = string.Create(
+            Slovak,
+            $"Odporúčané opatrenie: {Name(recommendation.Action)}\n"
+            + $"Možná príčina: {Name(recommendation.LikelyCause)}\n"
+            + $"Termín: {recommendation.DueOn:d. M. yyyy}\n"
+            + $"Ide o preventívne odporúčanie z predikcie, porucha nemusí nastať.");
+        return recommendation.Action == MaintenanceAction.CustomerCheck
+            ? text + "\nPanely kontrolujte iba zo zeme, na strechu nevystupujte."
+            : text;
+    }
+
     private static string Reason(PrescriptionRule rule, PrescriptionOptions options) => rule switch
     {
         PrescriptionRule.ExpectedRain => string.Create(

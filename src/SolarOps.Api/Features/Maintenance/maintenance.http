@@ -7,6 +7,8 @@
 @installationId = 00000000-0000-0000-0000-000000000000
 @assessmentId = 00000000-0000-0000-0000-000000000000
 @recommendationId = 00000000-0000-0000-0000-000000000000
+# updatedAt of the recommendation as the API returned it; a decision about an older version is 409
+@recommendationUpdatedAt = 2026-12-01T04:30:00.123456+00:00
 
 ### Latest risk of every installation, the highest first (a customer gets only its own)
 GET {{baseUrl}}/api/maintenance/risks
@@ -35,3 +37,22 @@ Authorization: Bearer {{token}}
 ### One recommendation with its costs, benefit, date, priority and rationale (Admin, Operator)
 GET {{baseUrl}}/api/maintenance/recommendations/{{recommendationId}}
 Authorization: Bearer {{token}}
+
+### Accept a recommendation: creates a ticket or supplements an open one (Admin, Operator)
+POST {{baseUrl}}/api/maintenance/recommendations/{{recommendationId}}/accept
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "updatedAt": "{{recommendationUpdatedAt}}"
+}
+
+### Reject a recommendation with a reason (Admin, Operator)
+POST {{baseUrl}}/api/maintenance/recommendations/{{recommendationId}}/reject
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "updatedAt": "{{recommendationUpdatedAt}}",
+  "reason": "Panely boli včera vyčistené."
+}

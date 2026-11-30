@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using SolarOps.Api.Features.Installations;
 using SolarOps.Api.Features.Tickets;
 using SolarOps.Api.Features.Weather;
+using SolarOps.Api.Infrastructure.CurrentUser;
 using SolarOps.Api.Infrastructure.Errors;
 using SolarOps.Api.Infrastructure.Persistence;
 using SolarOps.Api.Infrastructure.Querying;
@@ -13,8 +14,8 @@ namespace SolarOps.Api.Features.Maintenance;
 public interface IMaintenanceRecommendationService
 {
     /// <summary>
-    /// Creates or updates the proposed recommendation of the installation, or removes it when the risk is below the
-    /// threshold. Only changes the shared <see cref="AppDbContext"/>; the caller saves it together with the assessment.
+    /// Creates or updates the proposed recommendation of the installation. Removes it when the risk is below the threshold or
+    /// a person decided about the same cause a short time ago (#473). Only changes the shared <see cref="AppDbContext"/>; the caller saves it together with the assessment.
     /// </summary>
     /// <param name="assessment">New assessment; an older day than the latest one changes nothing.</param>
     /// <param name="dailyEnergyKwh">Mean expected energy per day.</param>
@@ -24,19 +25,30 @@ public interface IMaintenanceRecommendationService
     Task<PagedResponse<MaintenanceRecommendationResponse>> ListAsync(PageQuery page, string? state, string? action, CancellationToken ct);
 
     Task<MaintenanceRecommendationResponse> GetAsync(Guid id, CancellationToken ct);
+
+    /// <summary>Accepts the version the user saw and creates its ticket, or supplements an open one, in one transaction.</summary>
+    Task<MaintenanceRecommendationResponse> AcceptAsync(Guid id, DateTimeOffset seenUpdatedAt, CancellationToken ct);
+
+    /// <summary>Rejects the version the user saw.</summary>
+    Task<MaintenanceRecommendationResponse> RejectAsync(Guid id, DateTimeOffset seenUpdatedAt, string reason, CancellationToken ct);
 }
 
 /// <summary>
-/// Recommendations of ADR #462: collects what the decision depends on (forecast rain, planned visits) and stores its result.
+/// Recommendations of ADR #462: collects what the decision depends on (forecast rain, planned visits), stores its result and
+/// lets a person accept or reject it (#473).
 /// They contain costs of the company, so only the back office reads them and no customer scope is needed.
 /// </summary>
 internal sealed class MaintenanceRecommendationService(
     AppDbContext db,
+    IAnomalyTicketService tickets,
+    ICurrentUser currentUser,
     TimeProvider timeProvider,
     IOptions<PrescriptionOptions> options) : IMaintenanceRecommendationService
 {
     /// <summary>The stored forecast covers 48 hours (#104).</summary>
     private const int RainForecastHours = 48;
+
+    private const string ChangedMessage = "The recommendation has changed meanwhile. Reload it and decide again.";
 
     private static readonly Dictionary<string, Expression<Func<RecommendationRow, object>>> SortMap = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -59,6 +71,9 @@ internal sealed class MaintenanceRecommendationService(
         var settings = options.Value;
         var now = timeProvider.GetUtcNow();
         var today = DailyFeatureBuilder.LocalDay(now, MaintenanceRiskService.Zone);
+        var (_, visitsUntil) = DailyFeatureBuilder.DayBounds(
+            today.AddDays(settings.Actions[MaintenanceAction.PreventiveInspection].DueDays), MaintenanceRiskService.Zone);
+        var visit = await PlannedVisitAsync(installationId, now, visitsUntil, ct);
         var input = new PrescriptionInput(
             assessment.Risk,
             assessment.RiskThreshold,
@@ -66,15 +81,19 @@ internal sealed class MaintenanceRecommendationService(
             assessment.Probabilities,
             dailyEnergyKwh,
             await IsRainExpectedAsync(installationId, now, settings.RainForecastMm, ct),
-            await PlannedVisitAsync(installationId, now, today, settings.Actions[MaintenanceAction.PreventiveInspection].DueDays, ct),
+            visit is null ? null : DailyFeatureBuilder.LocalDay(visit.Start, MaintenanceRiskService.Zone),
             today);
         var result = PrescriptionRules.Decide(input, settings);
+        if (result is not null && await IsPausedAsync(installationId, input.LikelyCause!.Value, today, settings.DecisionPauseDays, ct))
+        {
+            result = null;
+        }
 
         var proposed = await db.Set<MaintenanceRecommendation>()
             .FirstOrDefaultAsync(r => r.InstallationId == installationId && r.State == RecommendationState.Proposed, ct);
         if (result is null)
         {
-            // Nobody has decided about it and its reason is gone; the assessments keep the history of the risk.
+            // Nobody has decided about it and its reason is gone or paused; the assessments keep the history of the risk.
             if (proposed is not null)
             {
                 db.Remove(proposed);
@@ -126,6 +145,101 @@ internal sealed class MaintenanceRecommendationService(
         return MaintenanceRecommendationResponse.From(row.Recommendation, row.InstallationName);
     }
 
+    public async Task<MaintenanceRecommendationResponse> AcceptAsync(Guid id, DateTimeOffset seenUpdatedAt, CancellationToken ct)
+    {
+        var userId = currentUser.RequireUserId();
+        var recommendation = await LoadForDecisionAsync(id, ct);
+        recommendation.EnsureCanBeAccepted();
+        EnsureSeen(recommendation, seenUpdatedAt);
+
+        var installationName = await db.Set<Installation>()
+            .Where(i => i.Id == recommendation.InstallationId)
+            .Select(i => i.Name)
+            .SingleAsync(ct);
+        var ticket = await tickets.OpenOrSupplementAsync(
+            new AnomalyTicketRequest(
+                recommendation.InstallationId,
+                PrescriptionText.TicketTitle(installationName),
+                PrescriptionText.TicketDescription(recommendation),
+                recommendation.Priority,
+                ServiceTicketOrigin.Manual,
+                userId,
+                recommendation.Rationale,
+                await InspectionTicketAsync(recommendation, ct)),
+            ct);
+        recommendation.Accept(ticket.TicketId, userId, timeProvider.GetUtcNow());
+        await SaveDecisionAsync(ct);
+        return await GetAsync(id, ct);
+    }
+
+    public async Task<MaintenanceRecommendationResponse> RejectAsync(
+        Guid id, DateTimeOffset seenUpdatedAt, string reason, CancellationToken ct)
+    {
+        var userId = currentUser.RequireUserId();
+        var recommendation = await LoadForDecisionAsync(id, ct);
+        recommendation.Reject(reason, userId, timeProvider.GetUtcNow());
+        EnsureSeen(recommendation, seenUpdatedAt);
+        await SaveDecisionAsync(ct);
+        return await GetAsync(id, ct);
+    }
+
+    private async Task<MaintenanceRecommendation> LoadForDecisionAsync(Guid id, CancellationToken ct) =>
+        await db.Set<MaintenanceRecommendation>().FirstOrDefaultAsync(r => r.Id == id, ct)
+            ?? throw new NotFoundException("Maintenance recommendation", id);
+
+    /// <summary>
+    /// The daily evaluation may have replaced a cheap check with an expensive action since the page was loaded. The row
+    /// version only protects one request, so the user also says which version the decision is about.
+    /// </summary>
+    private static void EnsureSeen(MaintenanceRecommendation recommendation, DateTimeOffset seenUpdatedAt)
+    {
+        if (recommendation.UpdatedAt != seenUpdatedAt)
+        {
+            throw new DomainException(ChangedMessage);
+        }
+    }
+
+    /// <summary>
+    /// The ticket of the visit during which the inspection should be done, so its technician sees it. 409 when the visit
+    /// is no longer planned on that day; the next evaluation decides again. Null for other actions.
+    /// </summary>
+    private async Task<Guid?> InspectionTicketAsync(MaintenanceRecommendation recommendation, CancellationToken ct)
+    {
+        if (recommendation.Action != MaintenanceAction.PreventiveInspection)
+        {
+            return null;
+        }
+
+        var (from, to) = DailyFeatureBuilder.DayBounds(recommendation.DueOn, MaintenanceRiskService.Zone);
+        var visit = await PlannedVisitAsync(recommendation.InstallationId, from, to, ct)
+            ?? throw new DomainException("The visit for the inspection is no longer planned on that day. Wait for the next evaluation.");
+        return visit.TicketId;
+    }
+
+    private async Task SaveDecisionAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new DomainException(ChangedMessage);
+        }
+    }
+
+    /// <summary>True when a person decided about the same cause less than <paramref name="pauseDays"/> local days ago.</summary>
+    private Task<bool> IsPausedAsync(Guid installationId, FaultCause cause, DateOnly today, int pauseDays, CancellationToken ct)
+    {
+        var (since, _) = DailyFeatureBuilder.DayBounds(today.AddDays(1 - pauseDays), MaintenanceRiskService.Zone);
+        return db.Set<MaintenanceRecommendation>().AnyAsync(
+            r => r.InstallationId == installationId
+                && r.State != RecommendationState.Proposed
+                && r.LikelyCause == cause
+                && r.DecidedAt >= since,
+            ct);
+    }
+
     private IQueryable<RecommendationRow> Rows(IQueryable<MaintenanceRecommendation> recommendations) =>
         recommendations.Join(
             db.Set<Installation>().AsNoTracking(),
@@ -154,18 +268,18 @@ internal sealed class MaintenanceRecommendationService(
             .Any(day => Math.Round(day.Sum(h => h.Millimetres), 6) >= limitMm);
     }
 
-    /// <summary>Local day of the nearest planned visit of the installation at most <paramref name="withinDays"/> days ahead.</summary>
-    private async Task<DateOnly?> PlannedVisitAsync(
-        Guid installationId, DateTimeOffset now, DateOnly today, int withinDays, CancellationToken ct)
-    {
-        var (_, end) = DailyFeatureBuilder.DayBounds(today.AddDays(withinDays), MaintenanceRiskService.Zone);
-        var start = await db.Set<ServiceVisit>()
+    /// <summary>The nearest planned visit of the installation that starts in <c>[from, to)</c>.</summary>
+    private Task<PlannedVisit?> PlannedVisitAsync(Guid installationId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct) =>
+        db.Set<ServiceVisit>()
             .AsNoTracking()
-            .Where(v => v.State == ServiceVisitState.Planned && v.PlannedStart >= now && v.PlannedStart < end)
+            .Where(v => v.State == ServiceVisitState.Planned && v.PlannedStart >= from && v.PlannedStart < to)
             .Where(v => db.Set<ServiceTicket>().Any(t => t.Id == v.ServiceTicketId && t.InstallationId == installationId))
-            .MinAsync(v => (DateTimeOffset?)v.PlannedStart, ct);
-        return start is { } visit ? DailyFeatureBuilder.LocalDay(visit, MaintenanceRiskService.Zone) : null;
-    }
+            .OrderBy(v => v.PlannedStart)
+            .ThenBy(v => v.Id)
+            .Select(v => new PlannedVisit(v.PlannedStart, v.ServiceTicketId))
+            .FirstOrDefaultAsync(ct);
+
+    private sealed record PlannedVisit(DateTimeOffset Start, Guid TicketId);
 
     private sealed class RecommendationRow
     {

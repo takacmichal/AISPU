@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using SolarOps.Api.Features.Tickets;
 
 namespace SolarOps.Api.Features.Maintenance;
@@ -28,7 +29,11 @@ namespace SolarOps.Api.Features.Maintenance;
 /// <param name="Priority">Priority by the expected loss.</param>
 /// <param name="Rationale">Slovak explanation.</param>
 /// <param name="CreatedAt">When it was proposed, UTC.</param>
-/// <param name="UpdatedAt">Last daily evaluation that decided it, UTC.</param>
+/// <param name="UpdatedAt">Last daily evaluation that changed it, UTC; send it back unchanged with a decision.</param>
+/// <param name="DecidedAt">When a person decided, UTC; null while Proposed.</param>
+/// <param name="DecidedBy">User who decided.</param>
+/// <param name="RejectionReason">Why it was rejected.</param>
+/// <param name="TicketId">Service ticket created or supplemented by accepting it.</param>
 public sealed record MaintenanceRecommendationResponse(
     Guid Id,
     Guid InstallationId,
@@ -55,7 +60,11 @@ public sealed record MaintenanceRecommendationResponse(
     ServiceTicketPriority Priority,
     string Rationale,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset? DecidedAt,
+    Guid? DecidedBy,
+    string? RejectionReason,
+    Guid? TicketId)
 {
     public static MaintenanceRecommendationResponse From(MaintenanceRecommendation r, string installationName) => new(
         r.Id,
@@ -83,5 +92,30 @@ public sealed record MaintenanceRecommendationResponse(
         r.Priority,
         r.Rationale,
         r.CreatedAt,
-        r.UpdatedAt);
+        r.UpdatedAt,
+        r.DecidedAt,
+        r.DecidedBy,
+        r.RejectionReason,
+        r.TicketId);
+}
+
+/// <summary>Accepting a recommendation.</summary>
+public sealed record AcceptRecommendationRequest
+{
+    /// <summary><c>updatedAt</c> of the recommendation the user saw; 409 when the daily evaluation has changed it since.</summary>
+    [Required]
+    public DateTimeOffset? UpdatedAt { get; init; }
+}
+
+/// <summary>Rejecting a recommendation.</summary>
+public sealed record RejectRecommendationRequest
+{
+    /// <summary><c>updatedAt</c> of the recommendation the user saw; 409 when the daily evaluation has changed it since.</summary>
+    [Required]
+    public DateTimeOffset? UpdatedAt { get; init; }
+
+    /// <summary>Why the action will not be done.</summary>
+    [Required]
+    [StringLength(MaintenanceRecommendation.ReasonMaxLength)]
+    public string? Reason { get; init; }
 }

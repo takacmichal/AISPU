@@ -44,6 +44,9 @@ internal sealed class MaintenanceRiskService(
     /// <summary>An hour with fewer of its 12 five-minute samples counts as missing, as in the training data (ADR #183).</summary>
     private const int MinSamplesPerHour = 9;
 
+    /// <summary>Attempts to store a day when people decide about its recommendation at the same time.</summary>
+    private const int MaxStoreAttempts = 3;
+
     private static readonly Dictionary<string, Expression<Func<RiskRow, object>>> SortMap = new(StringComparer.OrdinalIgnoreCase)
     {
         ["risk"] = x => x.Assessment.Risk,
@@ -224,28 +227,38 @@ internal sealed class MaintenanceRiskService(
     private async Task StoreAsync(
         Guid installationId, DateOnly day, RiskEvaluation evaluation, double dailyEnergyKwh, CancellationToken ct)
     {
-        var now = timeProvider.GetUtcNow();
-        var stored = await db.Set<MaintenanceRiskAssessment>()
-            .FirstOrDefaultAsync(a => a.InstallationId == installationId && a.Day == day, ct);
-        if (stored is null)
+        for (var attempt = 1; ; attempt++)
         {
-            stored = MaintenanceRiskAssessment.Create(installationId, day, evaluation, now);
-            db.Add(stored);
-        }
-        else
-        {
-            stored.Apply(evaluation, now);
-        }
+            var now = timeProvider.GetUtcNow();
+            var stored = await db.Set<MaintenanceRiskAssessment>()
+                .FirstOrDefaultAsync(a => a.InstallationId == installationId && a.Day == day, ct);
+            if (stored is null)
+            {
+                stored = MaintenanceRiskAssessment.Create(installationId, day, evaluation, now);
+                db.Add(stored);
+            }
+            else
+            {
+                stored.Apply(evaluation, now);
+            }
 
-        await recommendations.ProposeAsync(stored, dailyEnergyKwh, ct);
+            await recommendations.ProposeAsync(stored, dailyEnergyKwh, ct);
 
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
-        {
-            throw new DomainException("Another run has just evaluated this day of the installation.");
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < MaxStoreAttempts)
+            {
+                // Somebody decided about the recommendation meanwhile. Nothing was saved: start again from the new state,
+                // so the decision stays and the day does not lose its assessment. The model is not asked again.
+                db.ChangeTracker.Clear();
+            }
+            catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+            {
+                throw new DomainException("Another run has just evaluated this day of the installation.");
+            }
         }
     }
 
