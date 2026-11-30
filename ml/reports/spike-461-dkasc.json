@@ -1,0 +1,233 @@
+{
+  "rows_5min": {
+    "2023": 101836,
+    "2024": 105381
+  },
+  "expected_rows_5min": {
+    "2023": 105120,
+    "2024": 105408
+  },
+  "max_power_per_kwp": {
+    "min": 0.75,
+    "50%": 1.0,
+    "max": 1.16
+  },
+  "night_negative_share": 0.051,
+  "min_power_kw": -0.087,
+  "missing_share_median": 0.031,
+  "real_episodes": {
+    "72": [
+      {
+        "start": "2024-04-25",
+        "end": "2024-05-09",
+        "days": 15,
+        "median_ratio": 0.66
+      },
+      {
+        "start": "2024-05-30",
+        "end": "2024-06-11",
+        "days": 13,
+        "median_ratio": 0.71
+      },
+      {
+        "start": "2024-06-21",
+        "end": "2024-06-27",
+        "days": 7,
+        "median_ratio": 0.7
+      },
+      {
+        "start": "2024-06-30",
+        "end": "2024-07-06",
+        "days": 7,
+        "median_ratio": 0.01
+      },
+      {
+        "start": "2024-07-25",
+        "end": "2024-08-02",
+        "days": 9,
+        "median_ratio": 0.64
+      },
+      {
+        "start": "2024-09-07",
+        "end": "2024-09-27",
+        "days": 21,
+        "median_ratio": 0.58
+      },
+      {
+        "start": "2024-10-23",
+        "end": "2024-10-29",
+        "days": 7,
+        "median_ratio": 0.71
+      }
+    ],
+    "212": [
+      {
+        "start": "2023-10-29",
+        "end": "2023-12-20",
+        "days": 53,
+        "median_ratio": 0.02
+      },
+      {
+        "start": "2023-12-23",
+        "end": "2024-03-04",
+        "days": 73,
+        "median_ratio": 0.01
+      },
+      {
+        "start": "2024-03-10",
+        "end": "2024-04-25",
+        "days": 47,
+        "median_ratio": 0.01
+      },
+      {
+        "start": "2024-04-28",
+        "end": "2024-05-08",
+        "days": 11,
+        "median_ratio": 0.01
+      }
+    ],
+    "64": [
+      {
+        "start": "2024-04-27",
+        "end": "2024-05-07",
+        "days": 11,
+        "median_ratio": 0.01
+      }
+    ],
+    "59": [
+      {
+        "start": "2024-02-06",
+        "end": "2024-03-04",
+        "days": 28,
+        "median_ratio": 0.0
+      },
+      {
+        "start": "2024-03-10",
+        "end": "2024-12-10",
+        "days": 276,
+        "median_ratio": 0.0
+      },
+      {
+        "start": "2024-12-12",
+        "end": "2024-12-31",
+        "days": 20,
+        "median_ratio": 0.0
+      }
+    ],
+    "90": [
+      {
+        "start": "2023-04-29",
+        "end": "2023-06-20",
+        "days": 53,
+        "median_ratio": 0.7
+      },
+      {
+        "start": "2023-07-04",
+        "end": "2023-08-24",
+        "days": 52,
+        "median_ratio": 0.71
+      }
+    ],
+    "106": [
+      {
+        "start": "2024-11-25",
+        "end": "2024-12-02",
+        "days": 8,
+        "median_ratio": 0.59
+      }
+    ],
+    "79": [
+      {
+        "start": "2023-06-26",
+        "end": "2023-07-03",
+        "days": 8,
+        "median_ratio": 0.6
+      }
+    ],
+    "67": [
+      {
+        "start": "2023-01-01",
+        "end": "2023-01-24",
+        "days": 24,
+        "median_ratio": 0.0
+      }
+    ],
+    "68": [
+      {
+        "start": "2024-12-20",
+        "end": "2024-12-26",
+        "days": 7,
+        "median_ratio": 0.74
+      }
+    ]
+  },
+  "healthy_arrays": [
+    "61 (pole 23)",
+    "213 (pole 24)",
+    "52 (pole 33)",
+    "63 (pole 34)",
+    "58 (pole 36)",
+    "214 (pole 32)",
+    "74 (pole 31)",
+    "73 (pole 35)",
+    "71 (pole 18)",
+    "56 (pole 30)",
+    "55 (pole 29)",
+    "93 (pole 8)",
+    "69 (pole 17)",
+    "218 (pole 9A)",
+    "70 (pole 3)",
+    "84 (pole 12)",
+    "92 (pole 13)",
+    "85 (pole 10)",
+    "98 (pole 19)"
+  ],
+  "healthy_array_days": 13889,
+  "weather_missing_share": {
+    "Wind_Speed": 1.0,
+    "Weather_Temperature_Celsius": 0.028,
+    "Weather_Relative_Humidity": 0.028,
+    "Global_Horizontal_Radiation": 0.028,
+    "Diffuse_Horizontal_Radiation": 0.028,
+    "Wind_Direction": 0.028,
+    "Weather_Daily_Rainfall": 0.028,
+    "Radiation_Global_Tilted": 0.039,
+    "Radiation_Diffuse_Tilted": 0.039
+  },
+  "rain_days_ge_5mm": 33,
+  "longest_dry_spell_days": 137,
+  "class_mix": {
+    "4/yr x1": {
+      "none": 10916,
+      "string_outage": 404,
+      "soiling": 941,
+      "derating": 184,
+      "inverter_fault": 86,
+      "shading": 269
+    },
+    "6/yr x1": {
+      "none": 9921,
+      "string_outage": 484,
+      "soiling": 1464,
+      "inverter_fault": 135,
+      "shading": 267,
+      "derating": 279
+    },
+    "8/yr x1": {
+      "none": 9262,
+      "string_outage": 556,
+      "soiling": 1671,
+      "inverter_fault": 189,
+      "shading": 312,
+      "derating": 332
+    },
+    "6/yr x3": {
+      "none": 31381,
+      "string_outage": 1290,
+      "soiling": 3326,
+      "inverter_fault": 440,
+      "shading": 784,
+      "derating": 648
+    }
+  }
+}
