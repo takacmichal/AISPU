@@ -1,3 +1,4 @@
+import { REASON_MAX, type MaintenanceAction, type RecommendationState } from './recommendationApi'
 import { HISTORY_DAYS, type FaultCause } from './riskApi'
 import type { ClassKey } from './risk'
 
@@ -18,6 +19,28 @@ export const CLASS_LABELS: Record<ClassKey, string> = {
   inverterFault: CAUSE_LABELS.InverterFault,
 }
 
+export const ACTION_LABELS: Record<MaintenanceAction, string> = {
+  Monitor: 'Sledovať bez zásahu',
+  RemoteDiagnostics: 'Vzdialená diagnostika alebo reštart striedača',
+  CustomerCheck: 'Kontrola panelov zákazníkom zo zeme',
+  PreventiveInspection: 'Preventívna prehliadka pri naplánovanom výjazde',
+  PanelCleaning: 'Čistenie panelov s kontrolou',
+  TechnicianVisit: 'Výjazd technika (string, konektory)',
+  VegetationTrimming: 'Orez vegetácie alebo úprava tienenia',
+}
+
+export const RECOMMENDATION_STATE_LABELS: Record<RecommendationState, string> = {
+  Proposed: 'Navrhnuté',
+  Accepted: 'Schválené',
+  Rejected: 'Zamietnuté',
+}
+
+export const RECOMMENDATION_STATE_TONES: Record<RecommendationState, 'info' | 'success' | 'muted'> = {
+  Proposed: 'info',
+  Accepted: 'success',
+  Rejected: 'muted',
+}
+
 /** Causes the model got right in no test (ADR #462). */
 export const UNVERIFIED_CAUSES: readonly FaultCause[] = ['StringOutage', 'InverterFault']
 
@@ -31,6 +54,56 @@ export const T = {
   model: 'Verzia modelu',
   alert: 'Upozornenie',
   belowThreshold: 'Pod prahom',
+  views: {
+    label: 'Zobrazenie údržby',
+    risks: 'Riziká',
+    recommendations: 'Odporúčania',
+  },
+  recommendation: {
+    title: 'Odporúčanie',
+    subtitle: 'Odporúčané opatrenia podľa rizika poruchy, nákladov a termínu.',
+    note: 'Odporúčanie vychádza z predikcie, porucha nemusí nastať. Schválením vznikne servisný tiket alebo sa doplní už otvorený.',
+    stateFilter: 'Stav',
+    allStates: 'Všetky',
+    loading: 'Načítavam odporúčania…',
+    listError: 'Odporúčania sa nepodarilo načítať.',
+    error: 'Odporúčanie sa nepodarilo načítať.',
+    emptyProposed: 'Žiadne odporúčanie nečaká na rozhodnutie.',
+    empty: 'Filtru nezodpovedá žiadne odporúčanie.',
+    noneForRisk:
+      'K tomuto hodnoteniu nie je odporúčanie. Po rozhodnutí sa pre rovnakú príčinu 14 dní neodporúča nič nové a pri staršom hodnotení ho mohlo nahradiť novšie.',
+    showAll: 'Zobraziť všetky odporúčania',
+    source: (day: string) => `Odporúčanie z hodnotenia za ${day}`,
+    cost: 'Náklad',
+    expectedLoss: 'Očakávaná strata za 14 dní',
+    netBenefit: 'Čistý prínos',
+    dueOn: 'Termín',
+    priority: 'Priorita',
+    rationale: 'Zdôvodnenie',
+    monitorHint: 'Sledovanie netreba schvaľovať, ďalšie hodnotenie rozhodne znova. Návrh môžete iba zamietnuť.',
+    accept: 'Schváliť',
+    acceptTitle: 'Schváliť odporúčanie',
+    acceptMessage: (action: string, installation: string) =>
+      `${action}, ${installation}. Vznikne servisný tiket alebo sa doplní už otvorený. Rozhodnutie sa nedá zmeniť.`,
+    acceptedToast: 'Odporúčanie bolo schválené.',
+    reject: 'Zamietnuť',
+    rejectTitle: 'Zamietnuť odporúčanie',
+    rejectHint: 'Rozhodnutie sa nedá zmeniť. Pre rovnakú príčinu sa 14 dní neodporučí nič nové.',
+    rejectedToast: 'Odporúčanie bolo zamietnuté.',
+    reason: 'Dôvod zamietnutia',
+    reasonRequired: 'Uveďte dôvod zamietnutia.',
+    reasonTooLong: `Dôvod môže mať najviac ${REASON_MAX} znakov.`,
+    decidedAt: (when: string) => `Rozhodnuté: ${when}`,
+    openTicket: 'Otvoriť servisný tiket',
+    /** Why a decision was refused; the card already shows the current version. */
+    stale: {
+      changed: 'Odporúčanie sa medzitým zmenilo. Skontrolujte nové hodnoty a rozhodnite znova.',
+      decided: 'O odporúčaní už niekto rozhodol.',
+      removed: 'Odporúčanie už neexistuje, denný prepočet ho zrušil.',
+      visitGone: 'Výjazd na tento deň už nie je naplánovaný. Počkajte na ďalšie hodnotenie alebo odporúčanie zamietnite.',
+      unknown: 'Rozhodnutie sa nepodarilo uložiť, odporúčanie sa mohlo medzitým zmeniť. Obnovte stránku a skúste to znova.',
+    },
+  },
   list: {
     title: 'Údržba',
     subtitle: 'Riziko poruchy v nasledujúcich 14 dňoch, od najvyššieho.',

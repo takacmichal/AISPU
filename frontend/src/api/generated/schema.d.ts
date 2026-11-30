@@ -1536,6 +1536,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/maintenance/recommendations/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a recommendation and create its service ticket (Proposed to Accepted)
+         * @description When the installation has an open ticket (e.g. from an underproduction alarm), it gets an internal comment instead of a duplicate; an inspection goes to the ticket of its visit. The customer sees the action, cause and date, the costs are only in the internal comment. updatedAt is the value of the recommendation the user saw. 409: already decided, changed by the daily evaluation, the visit of an inspection is no longer planned, or the action is Monitor. The same cause is not recommended again for 14 days.
+         */
+        post: operations["AcceptMaintenanceRecommendation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maintenance/recommendations/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a recommendation with a reason (Proposed to Rejected)
+         * @description updatedAt is the value of the recommendation the user saw. 409: already decided or changed by the daily evaluation. The same cause is not recommended again for 14 days.
+         */
+        post: operations["RejectMaintenanceRecommendation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/installations/{installationId}/analysis": {
         parameters: {
             query?: never;
@@ -2358,6 +2398,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Accepting a recommendation. */
+        AcceptRecommendationRequest: {
+            /**
+             * Format: date-time
+             * @description `updatedAt` of the recommendation the user saw; 409 when the daily evaluation has changed it since.
+             */
+            updatedAt: null | string;
+        };
         /** @description Registers a panel or inverter on an installation. */
         AddDeviceRequest: {
             type: null | components["schemas"]["DeviceType"];
@@ -3419,9 +3467,26 @@ export interface components {
             createdAt: string;
             /**
              * Format: date-time
-             * @description Last daily evaluation that decided it, UTC.
+             * @description Last daily evaluation that changed it, UTC; send it back unchanged with a decision.
              */
             updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When a person decided, UTC; null while Proposed.
+             */
+            decidedAt: null | string;
+            /**
+             * Format: uuid
+             * @description User who decided.
+             */
+            decidedBy: null | string;
+            /** @description Why it was rejected. */
+            rejectionReason: null | string;
+            /**
+             * Format: uuid
+             * @description Service ticket created or supplemented by accepting it.
+             */
+            ticketId: null | string;
         };
         /** @description Assessments of one installation, oldest first; days that could not be evaluated are missing. */
         MaintenanceRiskHistoryResponse: {
@@ -3912,7 +3977,7 @@ export interface components {
          */
         QuoteStatus: "Draft" | "Sent" | "Accepted" | "Rejected" | "Expired";
         /**
-         * @description Whether a person has decided about the recommendation; the transitions come with #473.
+         * @description Proposed until a person decides (#473); Accepted and Rejected are final.
          * @enum {unknown}
          */
         RecommendationState: "Proposed" | "Accepted" | "Rejected";
@@ -3960,6 +4025,16 @@ export interface components {
             email: string;
             /** @description Must satisfy the password policy (min. 10 characters, upper and lower case letter, digit). */
             password: string;
+        };
+        /** @description Rejecting a recommendation. */
+        RejectRecommendationRequest: {
+            /**
+             * Format: date-time
+             * @description `updatedAt` of the recommendation the user saw; 409 when the daily evaluation has changed it since.
+             */
+            updatedAt: null | string;
+            /** @description Why the action will not be done. */
+            reason: null | string;
         };
         /** @description Payload of `POST /api/tickets/{id}/reopen`. */
         ReopenTicketRequest: {
@@ -8564,6 +8639,112 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AcceptMaintenanceRecommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptRecommendationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceRecommendationResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RejectMaintenanceRecommendation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectRecommendationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceRecommendationResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
