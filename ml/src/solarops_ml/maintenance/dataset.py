@@ -15,6 +15,7 @@ One row = one array, one replica (a different seed of injected faults) and one l
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -25,7 +26,7 @@ import pandas as pd
 from solarops_ml.detection.detector import detect_underproduction
 from solarops_ml.maintenance.dkasc import UTC_OFFSET_HOURS, ArraySpec, EtlResult
 from solarops_ml.maintenance.expected import peer_expected
-from solarops_ml.simulator.faults import inject_faults, sample_faults
+from solarops_ml.simulator.faults import FaultSpec, inject_faults, sample_faults
 
 NONE = "none"
 MIN_GHI_WM2 = 50.0
@@ -97,6 +98,30 @@ def _slope(values: np.ndarray) -> float:
     return float(np.polyfit(x, values[ok], 1)[0])
 
 
+def valid_hours_mask(hours: pd.DataFrame, rated_w: float) -> pd.Series:
+    """Daylight hours with data in which ``r`` is meaningful (ADR #194 rules 1 to 3)."""
+    actual = hours["actual_power_w"].astype(float)
+    expected = hours["expected_power_w"].astype(float)
+    return (
+        (hours["ghi_wm2"].astype(float) > MIN_GHI_WM2)
+        & (expected >= MIN_EXPECTED_FRACTION * rated_w)
+        & actual.notna()
+        & expected.notna()
+    )
+
+
+def daily_ratio(
+    hours: pd.DataFrame, rated_w: float, *, utc_offset_hours: float = UTC_OFFSET_HOURS
+) -> pd.Series:
+    """Daily ``r``: actual over expected energy of the valid hours of each local day."""
+    day = _local_day(pd.DatetimeIndex(hours.index), utc_offset_hours)
+    valid = valid_hours_mask(hours, rated_w)
+    actual = hours["actual_power_w"].where(valid, 0.0).groupby(day).sum()
+    expected = hours["expected_power_w"].where(valid, 0.0).groupby(day).sum()
+    count = valid.groupby(day).sum()
+    return (actual / expected).where(count > 0).reindex(_all_days(day)).rename("r_day")
+
+
 def daily_features(
     hours: pd.DataFrame,
     rain_mm: pd.Series,
@@ -113,12 +138,7 @@ def daily_features(
     expected = hours["expected_power_w"].astype(float)
     ghi = hours["ghi_wm2"].astype(float)
     cell = hours["cell_temp_c"].astype(float)
-    valid = (
-        (ghi > MIN_GHI_WM2)
-        & (expected >= MIN_EXPECTED_FRACTION * rated_w)
-        & actual.notna()
-        & expected.notna()
-    )
+    valid = valid_hours_mask(hours, rated_w)
     a_valid = actual.where(valid, 0.0)
     e_valid = expected.where(valid, 0.0)
     r_hour = (actual / expected).where(valid)
@@ -258,7 +278,7 @@ def array_hours(
     etl: EtlResult,
     expected_w: pd.Series,
     column: str,
-    faults: list[Any],
+    faults: list[FaultSpec],
     *,
     rated_w: float,
     strings: int,
@@ -292,55 +312,80 @@ def array_hours(
     )
 
 
+@dataclass(frozen=True)
+class ArraySeries:
+    """One array and replica with its injected faults and hourly frame (see ``array_hours``)."""
+
+    source: int
+    spec: ArraySpec
+    replica: int
+    faults: list[FaultSpec]
+    hours: pd.DataFrame
+
+
+def iter_series(
+    etl: EtlResult, arrays: dict[int, ArraySpec], config: DatasetConfig
+) -> Iterator[ArraySeries]:
+    """Every array x replica with seeded faults, in a fixed order (dataset and analysis)."""
+    kwp = pd.Series({str(s): a.kwp for s, a in arrays.items()})
+    calibration_end = pd.Timestamp(config.calibration_end, tz="UTC") + pd.Timedelta(hours=23)
+    expected = peer_expected(etl.power_w[kwp.index], kwp, calibration_end=calibration_end)
+    start = etl.power_w.index[0].to_pydatetime().astimezone(UTC)
+    end = (etl.power_w.index[-1] + pd.Timedelta(hours=1)).to_pydatetime().astimezone(UTC)
+    for order, (source, spec) in enumerate(arrays.items()):
+        for replica in range(config.replicas):
+            faults = sample_faults(
+                start, end,
+                seed=config.seed * 100_000 + order * 100 + replica,
+                string_count=config.strings, events_per_year=config.events_per_year,
+                utc_offset_hours=UTC_OFFSET_HOURS, daily_rain_mm=etl.rain_mm,
+            )  # fmt: skip
+            hours = array_hours(
+                etl, expected[str(source)], str(source), faults,
+                rated_w=spec.kwp * 1000, strings=config.strings,
+            )  # fmt: skip
+            yield ArraySeries(source, spec, replica, faults, hours)
+
+
 def build_dataset(
     etl: EtlResult, arrays: dict[int, ArraySpec], config: DatasetConfig | None = None
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Build the dataset of ADR #461 from cleaned DKASC data; returns rows and a report."""
     config = config or DatasetConfig()
-    kwp = pd.Series({str(s): a.kwp for s, a in arrays.items()})
-    calibration_end = pd.Timestamp(config.calibration_end, tz="UTC") + pd.Timedelta(hours=23)
-    expected = peer_expected(etl.power_w[kwp.index], kwp, calibration_end=calibration_end)
     start = etl.power_w.index[0].to_pydatetime()
     end = (etl.power_w.index[-1] + pd.Timedelta(hours=1)).to_pydatetime()
 
     rows: list[pd.DataFrame] = []
     injected: dict[str, int] = {}
     labelled = low_valid = excluded = 0
-    for order, (source, spec) in enumerate(arrays.items()):
-        column = str(source)
-        rated = spec.kwp * 1000
-        for replica in range(config.replicas):
-            faults = sample_faults(
-                start.astimezone(UTC), end.astimezone(UTC),
-                seed=config.seed * 100_000 + order * 100 + replica,
-                string_count=config.strings, events_per_year=config.events_per_year,
-                utc_offset_hours=UTC_OFFSET_HOURS, daily_rain_mm=etl.rain_mm,
-            )  # fmt: skip
-            for fault in faults:
-                injected[fault.type] = injected.get(fault.type, 0) + 1
-            hours = array_hours(
-                etl, expected[column], column, faults, rated_w=rated, strings=config.strings
-            )
-            features = daily_features(hours, etl.rain_mm, rated_w=rated, installed=spec.installed)
-            target = daily_targets(
-                hours, horizon_days=config.horizon_days, loss_threshold=config.loss_threshold
-            )
-            today = daily_loss(hours)
-            data = features.join(target, how="inner")
-            data["loss_today"] = today["loss"]
-            data["fault_today"] = today["kind"].where(today["loss"] > 0, "")
-            labelled += len(data)
-            few = data["valid_hours"] < config.min_valid_hours
-            low_valid += int(few.sum())
-            data = data[~few]
-            installation = str(uuid.uuid5(uuid.NAMESPACE_URL, f"dkasc/{source}/{replica}"))
-            fired = detector_days(hours, rated_w=rated, installation_id=installation)
-            in_detector = data.index.isin(list(fired))
-            excluded += int(in_detector.sum())
-            data = data[~in_detector]
-            data.insert(0, "replica", replica)
-            data.insert(0, "array_id", column)
-            rows.append(data.rename_axis("local_date").reset_index())
+    for series in iter_series(etl, arrays, config):
+        for fault in series.faults:
+            injected[fault.type] = injected.get(fault.type, 0) + 1
+        hours, rated = series.hours, series.spec.kwp * 1000
+        features = daily_features(
+            hours, etl.rain_mm, rated_w=rated, installed=series.spec.installed
+        )
+        target = daily_targets(
+            hours, horizon_days=config.horizon_days, loss_threshold=config.loss_threshold
+        )
+        today = daily_loss(hours)
+        data = features.join(target, how="inner")
+        data["loss_today"] = today["loss"]
+        data["fault_today"] = today["kind"].where(today["loss"] > 0, "")
+        labelled += len(data)
+        few = data["valid_hours"] < config.min_valid_hours
+        low_valid += int(few.sum())
+        data = data[~few]
+        installation = str(
+            uuid.uuid5(uuid.NAMESPACE_URL, f"dkasc/{series.source}/{series.replica}")
+        )
+        fired = detector_days(hours, rated_w=rated, installation_id=installation)
+        in_detector = data.index.isin(list(fired))
+        excluded += int(in_detector.sum())
+        data = data[~in_detector]
+        data.insert(0, "replica", series.replica)
+        data.insert(0, "array_id", str(series.source))
+        rows.append(data.rename_axis("local_date").reset_index())
 
     dataset = pd.concat(rows, ignore_index=True)
     dataset = dataset[
@@ -365,11 +410,15 @@ def build_dataset(
 __all__ = [
     "FEATURES",
     "NONE",
+    "ArraySeries",
     "DatasetConfig",
     "array_hours",
     "build_dataset",
     "daily_features",
     "daily_loss",
+    "daily_ratio",
     "daily_targets",
     "detector_days",
+    "iter_series",
+    "valid_hours_mask",
 ]

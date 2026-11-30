@@ -19,6 +19,11 @@ import pandas as pd
 UTC_OFFSET_HOURS = 9.5
 SAMPLES_PER_HOUR = 12
 MIN_SAMPLES_PER_HOUR = 9
+# Physically possible ranges; values outside are measurement errors (ADR #183). Cloud edges can
+# lift a 5-minute value somewhat above the rated power and GHI up to ~1 500 W/m2.
+MAX_POWER_PER_KWP = 1.25
+IRRADIANCE_RANGE_WM2 = (0.0, 1600.0)
+TEMPERATURE_RANGE_C = (-15.0, 55.0)
 POWER_SUFFIX = "_Active_Power"
 WEATHER_PREFIX = "101_DKA_WeatherStation_"
 WEATHER_COLUMNS = {
@@ -101,7 +106,11 @@ def read_yearly(paths: Iterable[Path], arrays: Mapping[int, ArraySpec]) -> pd.Da
         return column.endswith(POWER_SUFFIX) and _source(column) in wanted
 
     frames = []
+    meters: set[int] = set()  # all power meters in the files, kept or not
     for path in paths:
+        for column in pd.read_csv(path, nrows=0).columns:
+            if column.endswith(POWER_SUFFIX) and (source := _source(column)) is not None:
+                meters.add(source)
         frame = pd.read_csv(path, usecols=use, parse_dates=["timestamp"], index_col="timestamp")
         renamed = {}
         for column in frame.columns:
@@ -114,7 +123,9 @@ def read_yearly(paths: Iterable[Path], arrays: Mapping[int, ArraySpec]) -> pd.Da
     missing = [str(s) for s in arrays if str(s) not in raw.columns]
     if missing:
         raise ValueError(f"arrays missing in the files: {missing}")
-    return raw[[str(s) for s in arrays] + [c for c in WEATHER_COLUMNS.values() if c in raw]]
+    raw = raw[[str(s) for s in arrays] + [c for c in WEATHER_COLUMNS.values() if c in raw]]
+    raw.attrs["power_meters_in_files"] = len(meters)
+    return raw
 
 
 def clean(raw: pd.DataFrame, arrays: Mapping[int, ArraySpec]) -> EtlResult:
@@ -133,6 +144,40 @@ def clean(raw: pd.DataFrame, arrays: Mapping[int, ArraySpec]) -> EtlResult:
     steps.append(
         CleaningStep("empty_rows", before, len(data), int(empty.sum()), "rows without any value")
     )
+
+    available = int(raw.attrs.get("power_meters_in_files", len(power_cols)))
+    steps.append(
+        CleaningStep(
+            "arrays", len(data), len(data), max(available - len(power_cols), 0),
+            f"{len(power_cols)} of {available} power meters kept (fixed-mount arrays of ADR #461; "
+            "trackers, CPV, discontinued arrays and site totals left out)",
+        )
+    )  # fmt: skip
+
+    kwp = pd.Series({str(s): a.kwp for s, a in arrays.items()})
+    data = data.copy()
+    too_high = data[power_cols] > kwp * MAX_POWER_PER_KWP
+    weather_bad = pd.DataFrame(False, index=data.index, columns=[])
+    for column in ("ghi_wm2", "gti_wm2"):
+        if column in data:
+            weather_bad[column] = (
+                ~data[column].between(*IRRADIANCE_RANGE_WM2) & data[column].notna()
+            )
+    if "temp_air_c" in data:
+        weather_bad["temp_air_c"] = (
+            ~data["temp_air_c"].between(*TEMPERATURE_RANGE_C) & data["temp_air_c"].notna()
+        )
+    data[power_cols] = data[power_cols].mask(too_high)
+    for column in weather_bad.columns:
+        data[column] = data[column].mask(weather_bad[column])
+    steps.append(
+        CleaningStep(
+            "outliers", len(data), len(data),
+            int(too_high.sum().sum()) + int(weather_bad.sum().sum()),
+            f"power > {MAX_POWER_PER_KWP} x kWp, irradiance outside {IRRADIANCE_RANGE_WM2} W/m2 "
+            f"and air temperature outside {TEMPERATURE_RANGE_C} C set to missing",
+        )
+    )  # fmt: skip
 
     power = data[power_cols]
     negative = power < 0
