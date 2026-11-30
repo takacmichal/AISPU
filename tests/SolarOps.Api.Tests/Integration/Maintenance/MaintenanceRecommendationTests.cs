@@ -345,7 +345,7 @@ public sealed class MaintenanceRecommendationTests(PostgresFixture postgres) : M
 
     private Task<int> CountAsync() => Factory.ExecuteDbAsync(db => db.Set<MaintenanceRecommendation>().CountAsync());
 
-    /// <summary>The transitions come with #473, so the tests set the state directly.</summary>
+    /// <summary>Sets only the state; the decisions themselves are tested in <see cref="RecommendationDecisionTests"/>.</summary>
     private Task SetStateAsync(Guid id, RecommendationState state) =>
         Factory.ExecuteDbAsync(db =>
             db.Database.ExecuteSqlAsync($"UPDATE maintenance_recommendations SET state = {state.ToString()} WHERE id = {id}"));

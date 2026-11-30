@@ -25,6 +25,9 @@ public sealed class PrescriptionOptions
     /// <summary>Rain per day that cleans the panels.</summary>
     public double RainForecastMm { get; set; }
 
+    /// <summary>Local days after a decision without a new recommendation for the same cause.</summary>
+    public int DecisionPauseDays { get; set; }
+
     /// <summary>Expected loss over 14 days from which the priority is Medium.</summary>
     public double MediumLostKwh { get; set; }
 
@@ -52,6 +55,7 @@ public sealed class PrescriptionOptions
         Require(VerificationLimitEur >= 0, "VerificationLimitEur must not be negative.");
         Require(TieToleranceEur >= 0, "TieToleranceEur must not be negative.");
         Require(IsAmount(RainForecastMm) && RainForecastMm > 0, "RainForecastMm must be above 0.");
+        Require(DecisionPauseDays is >= 0 and <= 365, "DecisionPauseDays must be from 0 to 365.");
         Require(IsAmount(MediumLostKwh) && IsAmount(HighLostKwh) && MediumLostKwh <= HighLostKwh, "MediumLostKwh must not exceed HighLostKwh.");
 
         foreach (var cause in Enum.GetValues<FaultCause>())

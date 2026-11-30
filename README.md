@@ -109,7 +109,11 @@ Denné hodnotenie rizika zároveň rozhodne o opatrení podľa ADR #462 (#472). 
 - **Denný prepočet:** elektráreň má najviac jedno odporúčanie `Proposed` a ďalšie hodnotenie ho aktualizuje. Pri rovnakom opatrení ostáva pôvodný termín, pri prehliadke platí deň výjazdu a pri sledovaní nasledujúci deň. Keď riziko klesne pod prah, nerozhodnuté odporúčanie sa zmaže. Preskočený deň (napr. s alarmom) ho nemení, rozhodnuté (`Accepted`, `Rejected`) sa nemenia nikdy.
 - **Nastavenie:** ceny, prahy, straty a účinnosti sú len v `Maintenance:Prescription` v `appsettings.json`. Zdroje a predpoklady uvádza ADR #462. Neúplné alebo neplatné nastavenie zastaví API pri štarte. Cenu zmení napr. premenná `Maintenance__Prescription__Actions__PanelCleaning__CostEur`.
 - **Vysvetliteľnosť:** s odporúčaním sa ukladá slovenské zdôvodnenie a v stĺpci `calculation` aj vstupy, nastavenia a porovnané opatrenia. Neskoršia zmena cien tak nezmení dôvod staršieho rozhodnutia.
-- **Čítanie:** `GET /api/maintenance/recommendations` a `GET /api/maintenance/recommendations/{id}`, len Admin a Operator, lebo obsahujú interné náklady. Prijatie a zamietnutie doplní #473.
+- **Čítanie:** `GET /api/maintenance/recommendations` a `GET /api/maintenance/recommendations/{id}`, len Admin a Operator, lebo obsahujú interné náklady.
+- **Rozhodnutie (#473):** Admin alebo Operator odporúčanie prijme (`POST …/{id}/accept`) alebo s dôvodom zamietne (`POST …/{id}/reject`). Rozhodnutie je konečné, ďalší pokus vráti 409. Sledovanie (`Monitor`) sa nedá prijať, lebo nie je čo urobiť, dá sa iba zamietnuť.
+- **Tiket:** prijatie založí tiket s pôvodom `Manual` a prioritou z odporúčania. Ak má elektráreň otvorený tiket (napr. z alarmu podvýroby), doplní sa doň interný komentár a jeho priorita sa nemení. Prehliadka patrí do tiketu s daným výjazdom. Ak výjazd v ten deň už nie je naplánovaný, API vráti 409. Zákazník v popise vidí len opatrenie, možnú príčinu a termín. Zdôvodnenie s nákladmi je iba v internom komentári.
+- **Súbežné zmeny:** s rozhodnutím sa posiela `updatedAt` zobrazeného odporúčania bez zmeny. Ak ho medzitým zmenil denný prepočet, API vráti 409 a treba ho načítať znova. Ak niekto rozhodne počas denného prepočtu, rozhodnutie ostane a hodnotenie sa uloží na ďalší pokus bez nového volania modelu.
+- **Pauza:** po rozhodnutí sa pre rovnakú príčinu `DecisionPauseDays` (14) lokálnych dní neodporučí nič nové. Iná príčina pauzu nemá.
 
 ## Časté chyby
 

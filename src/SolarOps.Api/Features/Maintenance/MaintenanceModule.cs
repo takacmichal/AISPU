@@ -10,7 +10,7 @@ namespace SolarOps.Api.Features.Maintenance;
 
 /// <summary>
 /// Predictive and prescriptive maintenance: the daily fault risk of the installations (#471, ADR #461) and the actions
-/// recommended for it (#472, ADR #462).
+/// recommended for it (#472, ADR #462), which a person accepts or rejects (#473).
 /// </summary>
 public sealed class MaintenanceModule : IModule
 {
@@ -86,6 +86,29 @@ public sealed class MaintenanceModule : IModule
             .WithName("GetMaintenanceRecommendation")
             .WithSummary("One recommendation with its costs, benefit, date, priority and rationale")
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        recommendations.MapPost("/{id:guid}/accept", AcceptRecommendation)
+            .WithName("AcceptMaintenanceRecommendation")
+            .WithSummary("Accept a recommendation and create its service ticket (Proposed to Accepted)")
+            .WithDescription("When the installation has an open ticket (e.g. from an underproduction alarm), it gets an internal comment instead "
+                + "of a duplicate; an inspection goes to the ticket of its visit. The customer sees the action, cause and date, the costs are only "
+                + "in the internal comment. updatedAt is the value of the recommendation the user saw. 409: already decided, changed by the daily "
+                + "evaluation, the visit of an inspection is no longer planned, or the action is Monitor. "
+                + "The same cause is not recommended again for 14 days.")
+            .WithValidation<AcceptRecommendationRequest>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        recommendations.MapPost("/{id:guid}/reject", RejectRecommendation)
+            .WithName("RejectMaintenanceRecommendation")
+            .WithSummary("Reject a recommendation with a reason (Proposed to Rejected)")
+            .WithDescription("updatedAt is the value of the recommendation the user saw. 409: already decided or changed by the daily evaluation. "
+                + "The same cause is not recommended again for 14 days.")
+            .WithValidation<RejectRecommendationRequest>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
     internal static async Task<Ok<PagedResponse<MaintenanceRiskResponse>>> ListLatest(
@@ -102,6 +125,14 @@ public sealed class MaintenanceModule : IModule
     internal static async Task<Ok<MaintenanceRecommendationResponse>> GetRecommendation(
         Guid id, IMaintenanceRecommendationService service, CancellationToken ct) =>
         TypedResults.Ok(await service.GetAsync(id, ct));
+
+    internal static async Task<Ok<MaintenanceRecommendationResponse>> AcceptRecommendation(
+        Guid id, AcceptRecommendationRequest request, IMaintenanceRecommendationService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.AcceptAsync(id, request.UpdatedAt!.Value, ct));
+
+    internal static async Task<Ok<MaintenanceRecommendationResponse>> RejectRecommendation(
+        Guid id, RejectRecommendationRequest request, IMaintenanceRecommendationService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.RejectAsync(id, request.UpdatedAt!.Value, request.Reason!, ct));
 
     internal static async Task<Ok<MaintenanceRiskHistoryResponse>> GetHistory(
         Guid installationId, [AsParameters] MaintenanceRiskHistoryQuery query, IMaintenanceRiskService service, CancellationToken ct) =>

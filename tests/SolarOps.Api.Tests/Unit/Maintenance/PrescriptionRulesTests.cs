@@ -11,7 +11,7 @@ public sealed class PrescriptionRulesTests
     private static readonly DateOnly Today = new(2026, 12, 1);
 
     /// <summary>The worked example of the ADR: 9.9 kWp, 45 kWh per day, soiling.</summary>
-    private static readonly PrescriptionInput Example = new(
+    internal static readonly PrescriptionInput Example = new(
         Risk: 0.8069,
         RiskThreshold: 0.45,
         LikelyCause: FaultCause.Soiling,
@@ -324,6 +324,7 @@ public sealed class PrescriptionRulesTests
         Invalid(o => o.VerificationLimitEur = -1);
         Invalid(o => o.TieToleranceEur = -1);
         Invalid(o => o.RainForecastMm = 0);
+        Invalid(o => o.DecisionPauseDays = -1);
         Invalid(o => (o.MediumLostKwh, o.HighLostKwh) = (50, 10));
         Assert.NotEmpty(new PrescriptionOptions().Problems());
         Assert.True(new PrescriptionOptionsValidator().Validate(null, new PrescriptionOptions()).Failed);
@@ -361,7 +362,7 @@ public sealed class PrescriptionRulesTests
         return options;
     }
 
-    private static PrescriptionOptions Defaults([CallerFilePath] string source = "")
+    internal static PrescriptionOptions Defaults([CallerFilePath] string source = "")
     {
         var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "..", ".."));
         return new ConfigurationBuilder()
