@@ -33,6 +33,8 @@ internal sealed class AssistantService(
     IMaintenanceRecommendationService recommendations,
     IInstallationService installations,
     ICurrentUser currentUser,
+    AssistantUsageLimiter limiter,
+    AssistantReplySigner signer,
     IOptions<GeminiOptions> options,
     ILogger<AssistantService> logger) : IAssistantService
 {
@@ -41,6 +43,8 @@ internal sealed class AssistantService(
 
     /// <summary>Title of the draft when a safety filter blocked it; the description is the refusal.</summary>
     public const string BlockedDraftTitle = "Návrh tiketu nie je k dispozícii";
+
+    private const string MaxTokensFinishReason = "MAX_TOKENS";
 
     /// <summary>Calls answered in one round; further parallel calls get an error response.</summary>
     private const int MaxCallsPerRound = 5;
@@ -71,19 +75,22 @@ internal sealed class AssistantService(
         ["type"] = "object",
         ["properties"] = new JsonObject
         {
-            ["title"] = new JsonObject { ["type"] = "string", ["description"] = "Názov tiketu, najviac 120 znakov." },
-            ["description"] = new JsonObject { ["type"] = "string", ["description"] = "Popis tiketu, najviac 1500 znakov." },
+            ["title"] = new JsonObject
+            {
+                ["type"] = "string", ["description"] = "Názov tiketu, najviac 120 znakov.", ["maxLength"] = DraftTitleMaxLength,
+            },
+            ["description"] = new JsonObject
+            {
+                ["type"] = "string", ["description"] = "Popis tiketu, najviac 1500 znakov.", ["maxLength"] = DraftDescriptionMaxLength,
+            },
         },
         ["required"] = new JsonArray("title", "description"),
     };
 
-    public async Task<AssistantChatResponse> ChatAsync(AssistantChatRequest request, CancellationToken ct)
-    {
-        EnsureConfigured();
-        var settings = options.Value;
-        var log = new CallLog("chat");
-        try
+    public Task<AssistantChatResponse> ChatAsync(AssistantChatRequest request, CancellationToken ct) =>
+        RunAsync("chat", async (log, token) =>
         {
+            using var chat = limiter.BeginChat(UserKey);
             var contents = new JsonArray();
             foreach (var message in request.Messages!)
             {
@@ -93,23 +100,22 @@ internal sealed class AssistantService(
             var declarations = tools.DeclarationsForCurrentUser();
             for (var round = 0; ; round++)
             {
-                var result = await gemini.GenerateAsync(
-                    new GeminiRequest(AssistantGuardrails.SystemInstruction, contents, declarations), ct);
+                var result = await GenerateAsync(new GeminiRequest(AssistantGuardrails.SystemInstruction, contents, declarations), token);
                 log.FinishReason = result.BlockReason ?? result.FinishReason;
                 if (result.IsBlocked)
                 {
-                    return new AssistantChatResponse(AssistantGuardrails.RefusalText);
+                    return SignedReply(AssistantGuardrails.RefusalText);
                 }
 
                 if (result.FunctionCalls.Count == 0)
                 {
-                    return new AssistantChatResponse(AssistantGuardrails.FilterOutput(RequireText(result)));
+                    return SignedReply(TextAnswer(result));
                 }
 
-                if (round >= settings.MaxToolRounds || result.Content is null)
+                if (round >= options.Value.MaxToolRounds || result.Content is null)
                 {
                     log.FinishReason = "TOOL_ROUNDS_EXCEEDED";
-                    return new AssistantChatResponse(AssistantGuardrails.ToolRoundsExceededText);
+                    return SignedReply(AssistantGuardrails.ToolRoundsExceededText);
                 }
 
                 // The model content goes back unchanged: Gemini 3+ validates the thought signatures of its function calls.
@@ -121,7 +127,7 @@ internal sealed class AssistantService(
                     log.Tools.Add(call.Name.Length <= 64 ? call.Name : call.Name[..64]);
                     // Sequential on purpose: the tools share the scoped DbContext.
                     var output = i < MaxCallsPerRound
-                        ? await tools.ExecuteAsync(call.Name, call.Args, ct)
+                        ? await tools.ExecuteAsync(call.Name, call.Args, token)
                         : new JsonObject { ["error"] = $"At most {MaxCallsPerRound} calls are answered at once." };
                     var functionResponse = new JsonObject { ["name"] = call.Name, ["response"] = output };
                     if (call.Id is not null)
@@ -134,29 +140,16 @@ internal sealed class AssistantService(
 
                 contents.Add(new JsonObject { ["role"] = AssistantChatMessage.UserRole, ["parts"] = responses });
             }
-        }
-        catch (GeminiException ex)
-        {
-            log.Failure = ex.Message;
-            throw;
-        }
-        finally
-        {
-            Log(log);
-        }
-    }
+        }, ct);
 
-    public async Task<RiskExplanationResponse> ExplainRiskAsync(Guid assessmentId, CancellationToken ct)
-    {
-        EnsureConfigured();
-        var log = new CallLog("risk-explanation");
-        try
+    public Task<RiskExplanationResponse> ExplainRiskAsync(Guid assessmentId, CancellationToken ct) =>
+        RunAsync("risk-explanation", async (log, token) =>
         {
-            var risk = await risks.GetAsync(assessmentId, ct);
+            var risk = await risks.GetAsync(assessmentId, token);
             var data = new
             {
-                installationName = risk.InstallationName,
-                plannedPowerKwp = await PlannedPowerAsync(risk.InstallationId, ct),
+                installationName = FreeText.Of(risk.InstallationName),
+                plannedPowerKwp = await PlannedPowerAsync(risk.InstallationId, token),
                 day = risk.Day,
                 risk = Math.Round(risk.Risk, 3),
                 riskThreshold = Math.Round(risk.RiskThreshold, 3),
@@ -166,33 +159,19 @@ internal sealed class AssistantService(
                 modelVersion = risk.ModelVersion,
             };
 
-            var result = await gemini.GenerateAsync(new GeminiRequest(ExplanationInstruction, DataContents(data)), ct);
+            var result = await GenerateAsync(new GeminiRequest(ExplanationInstruction, DataContents(data)), token);
             log.FinishReason = result.BlockReason ?? result.FinishReason;
-            return new RiskExplanationResponse(
-                result.IsBlocked ? AssistantGuardrails.RefusalText : AssistantGuardrails.FilterOutput(RequireText(result)));
-        }
-        catch (GeminiException ex)
-        {
-            log.Failure = ex.Message;
-            throw;
-        }
-        finally
-        {
-            Log(log);
-        }
-    }
+            return new RiskExplanationResponse(result.IsBlocked ? AssistantGuardrails.RefusalText : TextAnswer(result));
+        }, ct);
 
-    public async Task<TicketDraftResponse> DraftTicketAsync(Guid recommendationId, CancellationToken ct)
-    {
-        EnsureConfigured();
-        var log = new CallLog("ticket-draft");
-        try
+    public Task<TicketDraftResponse> DraftTicketAsync(Guid recommendationId, CancellationToken ct) =>
+        RunAsync("ticket-draft", async (log, token) =>
         {
-            var r = await recommendations.GetAsync(recommendationId, ct);
+            var r = await recommendations.GetAsync(recommendationId, token);
             var data = new
             {
-                installationName = r.InstallationName,
-                plannedPowerKwp = await PlannedPowerAsync(r.InstallationId, ct),
+                installationName = FreeText.Of(r.InstallationName),
+                plannedPowerKwp = await PlannedPowerAsync(r.InstallationId, token),
                 assessedDay = r.Day,
                 action = r.Action,
                 rule = r.Rule,
@@ -209,34 +188,27 @@ internal sealed class AssistantService(
                 rainExpected = r.RainExpected,
                 plannedVisitOn = r.PlannedVisitOn,
                 // Generated by the decision table, but redacted anyway in case it was edited by a person.
-                rationale = AssistantGuardrails.RedactFreeText(r.Rationale, 1000),
+                rationale = FreeText.Of(r.Rationale, 1000),
             };
 
-            var result = await gemini.GenerateAsync(
-                new GeminiRequest(TicketDraftInstruction, DataContents(data), ResponseJsonSchema: TicketDraftSchema), ct);
+            var result = await GenerateAsync(
+                new GeminiRequest(TicketDraftInstruction, DataContents(data), ResponseJsonSchema: TicketDraftSchema), token);
             log.FinishReason = result.BlockReason ?? result.FinishReason;
             if (result.IsBlocked)
             {
                 return new TicketDraftResponse(BlockedDraftTitle, AssistantGuardrails.RefusalText, Available: false);
             }
 
-            return ParseDraft(RequireText(result));
-        }
-        catch (GeminiException ex)
-        {
-            log.Failure = ex.Message;
-            throw;
-        }
-        finally
-        {
-            Log(log);
-        }
-    }
+            // Cut-off JSON cannot be parsed reliably; MaxOutputTokens (thinking included) is too low for the draft.
+            return result.FinishReason == MaxTokensFinishReason
+                ? throw new GeminiException("The ticket draft was cut off at Gemini:MaxOutputTokens (finish reason MAX_TOKENS).")
+                : ParseDraft(RequireText(result));
+        }, ct);
 
     /// <summary>Checks the structured answer; anything unusable is a <see cref="GeminiException"/> (502).</summary>
     internal static TicketDraftResponse ParseDraft(string json)
     {
-        if (AssistantGuardrails.LeaksInstruction(json))
+        if (AssistantGuardrails.LeaksInstruction(json) || AssistantGuardrails.LeaksInstruction(AssistantGuardrails.CleanOutput(json)))
         {
             throw new GeminiException("The ticket draft leaks the instruction.");
         }
@@ -253,18 +225,77 @@ internal sealed class AssistantService(
 
         var title = Clean(draft?["title"]);
         var description = Clean(draft?["description"]);
-        if (title is not { Length: > 0 and <= DraftTitleMaxLength } || description is not { Length: > 0 and <= DraftDescriptionMaxLength })
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(description))
         {
-            throw new GeminiException("The ticket draft is empty or too long.");
+            throw new GeminiException("The ticket draft has an empty title or description.");
         }
 
-        return new TicketDraftResponse(title, description, Available: true);
+        return new TicketDraftResponse(
+            AssistantGuardrails.Truncate(title, DraftTitleMaxLength),
+            AssistantGuardrails.Truncate(description, DraftDescriptionMaxLength),
+            Available: true);
 
-        static string? Clean(JsonNode? node) =>
-            node is JsonValue value && value.TryGetValue<string>(out var text)
-                ? AssistantGuardrails.FilterOutput(text, int.MaxValue)
-                : null;
+        // The fields are checked again after parsing and cleaning: JSON escapes, tags or invisible characters could hide the marker.
+        static string? Clean(JsonNode? node)
+        {
+            if (node is not JsonValue value || !value.TryGetValue<string>(out var text))
+            {
+                return null;
+            }
+
+            var cleaned = AssistantGuardrails.CleanOutput(text);
+            return AssistantGuardrails.LeaksInstruction(text) || AssistantGuardrails.LeaksInstruction(cleaned)
+                ? throw new GeminiException("The ticket draft leaks the instruction.")
+                : cleaned;
+        }
     }
+
+    private string UserKey => currentUser.UserId?.ToString() ?? "anonymous";
+
+    /// <summary>
+    /// Common frame of the endpoints: 503 without a key, the overall deadline (<see cref="GeminiOptions.RequestTimeoutSeconds"/>,
+    /// a timeout is a <see cref="GeminiException"/>, so 502) and one metadata log line.
+    /// </summary>
+    private async Task<T> RunAsync<T>(string endpoint, Func<CallLog, CancellationToken, Task<T>> work, CancellationToken ct)
+    {
+        EnsureConfigured();
+        var log = new CallLog(endpoint);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(options.Value.RequestTimeoutSeconds));
+        try
+        {
+            return await work(log, deadline.Token);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested && deadline.IsCancellationRequested)
+        {
+            log.Failure = "Deadline exceeded.";
+            throw new GeminiException("The assistant request exceeded its deadline.", ex);
+        }
+        catch (GeminiException ex)
+        {
+            log.Failure = ex.Message;
+            throw;
+        }
+        catch (AssistantLimitException ex)
+        {
+            log.Failure = $"Limit {ex.StatusCode}.";
+            throw;
+        }
+        finally
+        {
+            Log(log);
+        }
+    }
+
+    /// <summary>One Gemini call within the cost limits: a slot of the global cap, then one call of the daily quota.</summary>
+    private async Task<GeminiResult> GenerateAsync(GeminiRequest request, CancellationToken ct)
+    {
+        using var slot = await limiter.AcquireCallSlotAsync(ct);
+        limiter.ConsumeDailyCall(UserKey);
+        return await gemini.GenerateAsync(request, ct);
+    }
+
+    private AssistantChatResponse SignedReply(string reply) => new(reply, signer.Sign(currentUser.UserId, reply));
 
     private void EnsureConfigured()
     {
@@ -285,6 +316,21 @@ internal sealed class AssistantService(
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The filtered text answer. One cut off at the output token limit keeps its text and says so; without any text it is 502.
+    /// </summary>
+    private static string TextAnswer(GeminiResult result)
+    {
+        var text = RequireText(result);
+        if (result.FinishReason != MaxTokensFinishReason)
+        {
+            return AssistantGuardrails.FilterOutput(text);
+        }
+
+        var cut = AssistantGuardrails.FilterOutput(text, AssistantGuardrails.MaxReplyLength - AssistantGuardrails.TruncatedSuffix.Length);
+        return cut == AssistantGuardrails.RefusalText ? cut : cut + AssistantGuardrails.TruncatedSuffix;
     }
 
     private static string RequireText(GeminiResult result)

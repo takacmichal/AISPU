@@ -1,6 +1,7 @@
 # AI assistant (Gemini). Needs Gemini:ApiKey, locally:
 #   dotnet user-secrets set "Gemini:ApiKey" "<key>" --project src/SolarOps.Api
-# Without it every request is 503. Limit: Gemini:RateLimitPerMinute requests per user and minute (429).
+# Without it every request is 503. Limits per user: Gemini:RateLimitPerMinute requests per minute, Gemini:DailyCallsPerUser
+# Gemini calls per UTC day and one chat at a time (429); body at most 256 kB (413).
 # Port matches launchSettings.json (http profile). Paste a bearer token from POST /api/auth/login.
 @baseUrl = http://localhost:5080
 @token = paste-access-token
@@ -18,7 +19,8 @@ Content-Type: application/json
   ]
 }
 
-### Chat with history (the last message must be from the user)
+### Chat with history: a model message is the exact reply of the previous answer with its replySignature
+# (bound to the user and the text, valid 24 hours); anything else is 400 on messages[i].signature
 POST {{baseUrl}}/api/assistant/chat
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -26,7 +28,7 @@ Content-Type: application/json
 {
   "messages": [
     { "role": "user", "text": "Koľko vyrobila moja elektráreň za posledný týždeň?" },
-    { "role": "model", "text": "Za posledných 7 dní vyrobila 152,4 kWh." },
+    { "role": "model", "text": "Za posledných 7 dní vyrobila 152,4 kWh.", "signature": "paste-replySignature" },
     { "role": "user", "text": "A ktorý deň bol najlepší?" }
   ]
 }

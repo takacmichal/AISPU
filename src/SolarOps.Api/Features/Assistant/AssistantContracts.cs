@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
+using SolarOps.Api.Infrastructure.CurrentUser;
 
 namespace SolarOps.Api.Features.Assistant;
 
@@ -8,14 +9,21 @@ public sealed record AssistantChatMessage
 {
     public const string UserRole = "user";
     public const string ModelRole = "model";
+    public const int MaxSignatureLength = 2000;
 
     /// <summary><c>user</c> for the person, <c>model</c> for an earlier answer of the assistant.</summary>
     [Required]
     public string? Role { get; init; }
 
-    /// <summary>Plain text of the message.</summary>
+    /// <summary>Plain text of the message; a <c>model</c> message must be the exact <c>reply</c> the API returned.</summary>
     [Required]
     public string? Text { get; init; }
+
+    /// <summary>
+    /// Required for <c>model</c> messages: the <c>replySignature</c> returned with that reply. It is bound to the user and the
+    /// text and expires; an invalid one is 400 and the client starts a new conversation. Ignored for <c>user</c> messages.
+    /// </summary>
+    public string? Signature { get; init; }
 }
 
 /// <summary>
@@ -24,6 +32,8 @@ public sealed record AssistantChatMessage
 /// </summary>
 public sealed record AssistantChatRequest : IValidatableObject
 {
+    public const string ExpiredConversation = "Konverzácia vypršala alebo bola zmenená. Začnite novú konverzáciu.";
+
     /// <summary>Messages, oldest first; the last one must have the role <c>user</c>.</summary>
     [Required(ErrorMessage = "Konverzácia musí obsahovať aspoň jednu správu.")]
     public IReadOnlyList<AssistantChatMessage>? Messages { get; init; }
@@ -38,6 +48,8 @@ public sealed record AssistantChatRequest : IValidatableObject
 
         var settings = (validationContext.GetService(typeof(IOptions<GeminiOptions>)) as IOptions<GeminiOptions>)?.Value
             ?? new GeminiOptions();
+        var signer = validationContext.GetService(typeof(AssistantReplySigner)) as AssistantReplySigner;
+        var userId = (validationContext.GetService(typeof(ICurrentUser)) as ICurrentUser)?.UserId;
 
         if (Messages.Count == 0)
         {
@@ -69,11 +81,29 @@ public sealed record AssistantChatRequest : IValidatableObject
             {
                 yield return new ValidationResult("Správa nesmie byť prázdna.", [$"messages[{i}].text"]);
             }
-            else if (message.Text.Trim().Length > settings.MaxMessageLength)
+            else if (message.Role == AssistantChatMessage.UserRole && message.Text.Trim().Length > settings.MaxMessageLength)
             {
                 yield return new ValidationResult(
                     $"Správa môže mať najviac {settings.MaxMessageLength} znakov.", [$"messages[{i}].text"]);
             }
+            else if (message.Role == AssistantChatMessage.ModelRole && message.Text.Length > AssistantGuardrails.MaxReplyLength)
+            {
+                yield return new ValidationResult(
+                    $"Odpoveď asistenta môže mať najviac {AssistantGuardrails.MaxReplyLength} znakov.", [$"messages[{i}].text"]);
+            }
+            else if (message.Role == AssistantChatMessage.ModelRole
+                && (signer is null
+                    || message.Signature is not { Length: <= AssistantChatMessage.MaxSignatureLength }
+                    || !signer.IsValid(userId, message.Text, message.Signature)))
+            {
+                yield return new ValidationResult(ExpiredConversation, [$"messages[{i}].signature"]);
+            }
+        }
+
+        if (Messages.Sum(m => m?.Text?.Length ?? 0) > settings.MaxConversationLength)
+        {
+            yield return new ValidationResult(
+                $"Konverzácia je príliš dlhá (najviac {settings.MaxConversationLength} znakov). Začnite novú konverzáciu.", ["messages"]);
         }
 
         if (Messages[^1] is { } last && last.Role != AssistantChatMessage.UserRole)
@@ -85,7 +115,8 @@ public sealed record AssistantChatRequest : IValidatableObject
 
 /// <summary>Answer of the assistant: plain Slovak text without HTML.</summary>
 /// <param name="Reply">Text of the answer.</param>
-public sealed record AssistantChatResponse(string Reply);
+/// <param name="ReplySignature">Send it back unchanged as <c>signature</c> of this answer when it is part of the next request's history.</param>
+public sealed record AssistantChatResponse(string Reply, string ReplySignature);
 
 /// <summary>Plain-language explanation of a fault risk assessment.</summary>
 /// <param name="Text">Slovak plain text without HTML.</param>

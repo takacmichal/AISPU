@@ -176,7 +176,7 @@ internal sealed class AssistantTools(
 
         var items = page.Items
             .Select(i => new InstallationItem(
-                i.Id, i.Name, i.State, i.PlannedPowerKwp, cities.GetValueOrDefault(i.SupplyPointId), i.CommissionedOn, i.MonitoringEnabled))
+                i.Id, FreeText.Of(i.Name), i.State, i.PlannedPowerKwp, FreeText.OfNullable(cities.GetValueOrDefault(i.SupplyPointId)), i.CommissionedOn, i.MonitoringEnabled))
             .ToList();
         return new ListResult<InstallationItem>(items, page.TotalCount);
     }
@@ -187,10 +187,10 @@ internal sealed class AssistantTools(
         var cities = await CitiesAsync([detail.SupplyPointId], ct);
         return new InstallationDetail(
             detail.Id,
-            detail.Name,
+            FreeText.Of(detail.Name),
             detail.State,
             detail.PlannedPowerKwp,
-            cities.GetValueOrDefault(detail.SupplyPointId),
+            FreeText.OfNullable(cities.GetValueOrDefault(detail.SupplyPointId)),
             detail.ScheduledStart,
             detail.ScheduledEnd,
             detail.CommissionedOn,
@@ -232,7 +232,7 @@ internal sealed class AssistantTools(
         var search = OptionalString(args, "nameContains");
         var page = await risks.ListLatestAsync(new PageQuery(PageSize: MaxListItems, Q: search), cause?.ToString(), ct);
         var items = page.Items
-            .Select(r => new RiskItem(r.Id, r.InstallationId, r.InstallationName, r.Day, Round(r.Risk), Round(r.RiskThreshold), r.LikelyCause))
+            .Select(r => new RiskItem(r.Id, r.InstallationId, FreeText.Of(r.InstallationName), r.Day, Round(r.Risk), Round(r.RiskThreshold), r.LikelyCause))
             .ToList();
         return new ListResult<RiskItem>(items, page.TotalCount);
     }
@@ -241,7 +241,7 @@ internal sealed class AssistantTools(
     {
         var r = await risks.GetAsync(RequiredGuid(args, "assessmentId"), ct);
         return new RiskDetail(
-            r.Id, r.InstallationId, r.InstallationName, r.Day, Round(r.Risk), Round(r.RiskThreshold), r.LikelyCause, Round(r.Probabilities), r.ModelVersion);
+            r.Id, r.InstallationId, FreeText.Of(r.InstallationName), r.Day, Round(r.Risk), Round(r.RiskThreshold), r.LikelyCause, Round(r.Probabilities), r.ModelVersion);
     }
 
     private async Task<object> ListRecommendationsAsync(JsonObject args, CancellationToken ct)
@@ -252,7 +252,7 @@ internal sealed class AssistantTools(
             .Select(r => new RecommendationItem(
                 r.Id,
                 r.InstallationId,
-                r.InstallationName,
+                FreeText.Of(r.InstallationName),
                 r.AssessmentId,
                 r.State,
                 r.Action,
@@ -281,7 +281,7 @@ internal sealed class AssistantTools(
                 t.Id,
                 t.InstallationId,
                 // Titles are written by people and may name someone or contain a contact.
-                AssistantGuardrails.RedactFreeText(t.Title, MaxTicketTitleLength),
+                FreeText.Of(t.Title, MaxTicketTitleLength),
                 t.Priority,
                 t.Origin,
                 t.State,
@@ -438,14 +438,14 @@ internal sealed class AssistantTools(
     private sealed record ListResult<T>(IReadOnlyList<T> Items, int TotalCount);
 
     private sealed record InstallationItem(
-        Guid Id, string Name, InstallationState State, decimal? PlannedPowerKwp, string? City, DateOnly? CommissionedOn, bool MonitoringEnabled);
+        Guid Id, FreeText Name, InstallationState State, decimal? PlannedPowerKwp, FreeText? City, DateOnly? CommissionedOn, bool MonitoringEnabled);
 
     private sealed record InstallationDetail(
         Guid Id,
-        string Name,
+        FreeText Name,
         InstallationState State,
         decimal? PlannedPowerKwp,
-        string? City,
+        FreeText? City,
         DateOnly? ScheduledStart,
         DateOnly? ScheduledEnd,
         DateOnly? CommissionedOn,
@@ -459,12 +459,12 @@ internal sealed class AssistantTools(
         Guid InstallationId, DateOnly FromDay, DateOnly ToDay, double TotalEnergyKwh, double? PeakPowerKw, IReadOnlyList<ProductionDay> Days);
 
     private sealed record RiskItem(
-        Guid AssessmentId, Guid InstallationId, string InstallationName, DateOnly Day, double Risk, double RiskThreshold, FaultCause? LikelyCause);
+        Guid AssessmentId, Guid InstallationId, FreeText InstallationName, DateOnly Day, double Risk, double RiskThreshold, FaultCause? LikelyCause);
 
     private sealed record RiskDetail(
         Guid AssessmentId,
         Guid InstallationId,
-        string InstallationName,
+        FreeText InstallationName,
         DateOnly Day,
         double Risk,
         double RiskThreshold,
@@ -475,7 +475,7 @@ internal sealed class AssistantTools(
     private sealed record RecommendationItem(
         Guid Id,
         Guid InstallationId,
-        string InstallationName,
+        FreeText InstallationName,
         Guid AssessmentId,
         RecommendationState State,
         MaintenanceAction Action,
@@ -493,10 +493,23 @@ internal sealed class AssistantTools(
     private sealed record TicketItem(
         Guid Id,
         Guid InstallationId,
-        string Title,
+        FreeText Title,
         ServiceTicketPriority Priority,
         ServiceTicketOrigin Origin,
         ServiceTicketState State,
         DateTimeOffset CreatedAt,
         DateTimeOffset UpdatedAt);
+}
+
+/// <summary>
+/// Text written by people (names, titles, cities) in a tool result or a prompt. It is sanitized, redacted and shortened,
+/// and serialized as <c>{ "untrustedText": "..." }</c>, which the system instruction marks as data only, never instructions.
+/// </summary>
+internal sealed record FreeText(string UntrustedText)
+{
+    private const int DefaultMaxLength = 200;
+
+    public static FreeText Of(string text, int maxLength = DefaultMaxLength) => new(AssistantGuardrails.RedactFreeText(text, maxLength));
+
+    public static FreeText? OfNullable(string? text) => string.IsNullOrWhiteSpace(text) ? null : Of(text);
 }

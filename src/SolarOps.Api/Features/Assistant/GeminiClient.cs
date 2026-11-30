@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -66,15 +67,9 @@ internal interface IGeminiClient
 /// </summary>
 internal sealed class GeminiClient(HttpClient http, IOptions<GeminiOptions> options, ILogger<GeminiClient> logger) : IGeminiClient
 {
-    /// <summary>All documented Gemini harm categories, each blocked from medium probability.</summary>
-    private static readonly string[] HarmCategories =
-    [
-        "HARM_CATEGORY_HARASSMENT",
-        "HARM_CATEGORY_HATE_SPEECH",
-        "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-        "HARM_CATEGORY_DANGEROUS_CONTENT",
-        "HARM_CATEGORY_JAILBREAK",
-    ];
+    private static readonly EventId QuotaExhaustedEvent = new(4290, "GeminiQuotaExhausted");
+    private static readonly EventId SafetySettingsRejectedEvent = new(4000, "GeminiSafetySettingsRejected");
+    private static readonly EventId CallFailedEvent = new(5020, "GeminiCallFailed");
 
     public bool IsConfigured => options.Value.IsConfigured;
 
@@ -95,11 +90,30 @@ internal sealed class GeminiClient(HttpClient http, IOptions<GeminiOptions> opti
 
         try
         {
-            using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
+            // The whole body is buffered within the HttpClient timeout; ct also carries the overall deadline of the request.
+            using var response = await http.SendAsync(message, ct);
             if (!response.IsSuccessStatusCode)
             {
-                var status = await ReadErrorStatusAsync(response, ct);
-                logger.LogWarning("Gemini returned {StatusCode} {ErrorStatus}", (int)response.StatusCode, status);
+                var (status, mentionsSafetySettings) = await ReadErrorAsync(response, ct);
+                if (response.StatusCode == HttpStatusCode.TooManyRequests || status == "RESOURCE_EXHAUSTED")
+                {
+                    logger.LogWarning(QuotaExhaustedEvent, "Gemini quota or rate limit exhausted ({StatusCode} {ErrorStatus})", (int)response.StatusCode, status);
+                    throw new AssistantLimitException(StatusCodes.Status503ServiceUnavailable, AssistantLimitException.OverloadedDetail);
+                }
+
+                if (response.StatusCode == HttpStatusCode.BadRequest && mentionsSafetySettings)
+                {
+                    logger.LogWarning(
+                        SafetySettingsRejectedEvent,
+                        "Gemini rejected the safety settings ({ErrorStatus}); remove the unsupported category from Gemini:SafetyCategories (now: {Categories})",
+                        status,
+                        string.Join(", ", settings.EffectiveSafetyCategories));
+                }
+                else
+                {
+                    logger.LogWarning(CallFailedEvent, "Gemini returned {StatusCode} {ErrorStatus}", (int)response.StatusCode, status);
+                }
+
                 throw new GeminiException($"Gemini returned {(int)response.StatusCode} ({status}).");
             }
 
@@ -142,7 +156,7 @@ internal sealed class GeminiClient(HttpClient http, IOptions<GeminiOptions> opti
         }
 
         var safetySettings = new JsonArray();
-        foreach (var category in HarmCategories)
+        foreach (var category in settings.EffectiveSafetyCategories)
         {
             safetySettings.Add(new JsonObject { ["category"] = category, ["threshold"] = "BLOCK_MEDIUM_AND_ABOVE" });
         }
@@ -215,17 +229,25 @@ internal sealed class GeminiClient(HttpClient http, IOptions<GeminiOptions> opti
         return new GeminiResult(modelContent, calls, text.ToString(), finishReason, blockReason);
     }
 
-    /// <summary>Only the status name of a Google error (e.g. INVALID_ARGUMENT); the message may quote the request.</summary>
-    private static async Task<string> ReadErrorStatusAsync(HttpResponseMessage response, CancellationToken ct)
+    /// <summary>
+    /// The status name of a Google error (e.g. INVALID_ARGUMENT) and whether the message is about the safety settings.
+    /// The message itself is never logged: it may quote the request.
+    /// </summary>
+    private static async Task<(string Status, bool MentionsSafetySettings)> ReadErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {
         try
         {
-            var body = await response.Content.ReadAsStringAsync(ct);
-            return JsonNode.Parse(body)?["error"]?["status"]?.GetValue<string>() ?? "unknown";
+            var error = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))?["error"];
+            var message = error?["message"]?.GetValue<string>() ?? string.Empty;
+            return (
+                error?["status"]?.GetValue<string>() ?? "unknown",
+                message.Contains("safety_settings", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("safetySettings", StringComparison.OrdinalIgnoreCase)
+                    || message.Contains("HarmCategory", StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {
-            return "unknown";
+            return ("unknown", false);
         }
     }
 }
