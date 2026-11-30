@@ -41,7 +41,7 @@ Z 883 riadkov so zachytenou poruchou bola príčina správna v 92 %: soiling 701
 
 ### Straty a ekonomika
 
-Priemerná denná strata v nasledujúcich 14 dňoch podľa skutočnej triedy: soiling 5,8 %, shading 4,3 %, string_outage 18,2 %, derating 2,6 %, inverter_fault 8,1 %. Platí pre syntetické poruchy a 2 stringy na pole.
+Priemerná denná strata v nasledujúcich 14 dňoch podľa skutočnej triedy: soiling 5,82 %, shading 4,33 %, string_outage 18,21 %, derating 2,56 %, inverter_fault 8,12 %. Platí pre syntetické poruchy a 2 stringy na pole.
 
 Koľko kWh očakávanej **dennej** výroby treba, aby čistý prínos bol nula (predvolené parametre nižšie, príčina je istá):
 
@@ -134,7 +134,7 @@ Všetky sú v konfigurácii (`Maintenance:Prescription`), v kóde nie sú natvrd
 | Vzdialená diagnostika, preventívna prehliadka pri výjazde | 12,50 € | **predpoklad:** 15 minút zo sadzby 50 €/h [1] |
 | Kontrola zákazníkom | 4,20 € | **predpoklad:** 5 minút operátora pri 50 €/h [1] |
 | Úprava tienenia | 310 € | **predpoklad:** výjazd 210 € a 2 hodiny po 50 € [1] |
-| Strata `L`: soiling / shading / string / derating / striedač | 5,8 / 4,3 / 18,2 / 2,6 / 8,1 % | experiment |
+| Strata `L`: soiling / shading / string / derating / striedač | 5,82 / 4,33 / 18,21 / 2,56 / 8,12 % | experiment |
 | Dni `D` v rovnakom poradí | 55 / 37 / 7,5 / 12 / 1 | stred rozsahov trvania z ADR #187 |
 | Limit overenia | 15 € | prevádzkové rozhodnutie |
 | Hranice priority | 10 a 50 kWh | `Ml:TicketMediumLostKwh`, `Ml:TicketHighLostKwh` (#117) |
