@@ -6,13 +6,31 @@ Issue #188. Scenár je postavený len na tom, čo API a frontend reálne vedia. 
 
 - Lokálny stack: `docker compose up -d postgres`, `dotnet run --project src/SolarOps.Api` (http://localhost:5080), `cd frontend && pnpm dev` (http://localhost:5173).
 - Prihlásenie: `demo@solarops.local` / `DemoPass12345` (rola Admin, smie všetko). Technik: `technik@demo.solarops.local` / `DemoTech12345`.
-- Obnova dát (pred každým prejdením): `python3 scripts/demo/reset-demo.py`. Skript zmaže len demo riadky (zákazníci `*@demo.solarops.local`, komponenty `DEMO-*`) a znova ich vytvorí cez API. Odmietne bežať, ak DB alebo API nie je na localhoste. Nastavenia cez env: `DEMO_API_URL`, `DEMO_DB_URL`, `DEMO_EMAIL`, `DEMO_PASSWORD`, `DEMO_TECH_PASSWORD`. Beh trvá cca 3 s.
-- **Výroba** (súčasť resetu, vypína ju `--no-production`): elektráreň Nováka dostane 30 dní 5-minútovej telemetrie až po dnešnú polnoc UTC. Postup:
-  - Simulátor z `ml/` ju vypočíta zo skutočného počasia tých dní (archív Open-Meteo).
-  - ML predikcia sa počíta z rovnakého počasia, takže zdravé dni sedia s predikciou na cca 99 %.
-  - Posledné 2 dni klesne výkon na 55 %. ML detekcia z toho urobí prebiehajúci alarm podvýroby a servisný tiket „Podvýroba: …“.
+- Obnova dát (pred každým prejdením): `python3 scripts/demo/reset-demo.py`. Skript zmaže len demo riadky (zákazníci `*@demo.solarops.local`, komponenty `DEMO-*`) a znova ich vytvorí cez API. Odmietne bežať, ak DB alebo API nie je na localhoste. Nastavenia cez env: `DEMO_API_URL`, `DEMO_DB_URL`, `DEMO_EMAIL`, `DEMO_PASSWORD`, `DEMO_TECH_PASSWORD`. Samotné vytvorenie dát trvá cca 3 s.
+- **Výroba** (súčasť resetu, vypína ju `--no-production`): štyri elektrárne v prevádzke dostanú 30 dní 5-minútovej telemetrie až po dnešnú polnoc UTC. Simulátor z `ml/` ju vypočíta zo skutočného počasia tých dní (archív Open-Meteo). ML predikcia sa počíta z rovnakého počasia, takže zdravé dni sedia s predikciou na cca 99 %.
 
-  Potrebné je `uv` (`ml/`), internet a bežiaca ML služba za API. Lokálne ju spustíš príkazom `cd ml && uv run uvicorn solarops_ml.api:app --port 8000`. Táto časť trvá cca 20 s. Údaje sú statické: nová výroba pribudne až ďalším resetom.
+  | Elektráreň | Simulovaný stav (#480) | Čo sa má stať |
+  |---|---|---|
+  | Novák, 9,9 kWp | posledné 2 dni klesne výkon na 55 % | prebiehajúci alarm podvýroby a tiket „Podvýroba: …“; riziko za deň s alarmom sa nehodnotí (ADR-461) |
+  | Vargová, 10,8 kWp | zdravá | riziko pod prahom, bez odporúčania |
+  | Gajdoš, 9,0 kWp | tienenie: jeden z dvoch stringov stráca 20 % na 4 hodiny okolo poludnia | zvyčajne riziko nad prahom, príčina tienenie a odporúčanie „Kontrola panelov zákazníkom zo zeme“; otvorený tiket nemá, preto prijatie založí nový |
+  | Lacko, 9,9 kWp | znečistenie 0,3 % denne od posledného dňa s dažďom aspoň 5 mm | závisí od počasia, pozri nižšie; má naplánovaný výjazd, preto upozornenie zvyčajne vedie k preventívnej prehliadke |
+
+  Potrebné je `uv` (`ml/`), internet a bežiaca ML služba za API. Lokálne ju spustíš príkazom `cd ml && uv run uvicorn solarops_ml.api:app --port 8000`. Údaje sú statické: nová výroba pribudne až ďalším resetom.
+- **Riziko porúch a odporúčania:** po vložení výroby skript lokálne spustí úlohy API `weather-refresh` (predpoveď dažďa) a `maintenance-risk`. Úlohy spracujú všetky monitorované elektrárne v databáze, nielen demo. Na konci vypíše skutočný výsledok každej elektrárne, aj keď upozornenie nevzniklo.
+  - Treba mať zostavené API (`dotnet build`) a v ML službe uložený model rizika (`ml/README.md`). Kontajner `ml` z `docker compose` model neobsahuje, ML službu preto spusti príkazom vyššie.
+  - Bez modelu skript vypíše varovanie a skončí vetou „the fault risk was NOT evaluated“. Ostatné demo dáta fungujú.
+  - Úlohy použijú databázu z `DEMO_DB_URL` a ML službu na `http://localhost:8000`. Ak API používa inú, nastav skriptu rovnaké `Ml__BaseUrl`.
+  - Celý reset s výrobou a hodnotením trval pri overení (30. 11. 2026) cca 16 s.
+- **Výsledok závisí od počasia.** Poruchy majú rozsahy z ADR-187 a nie sú upravené podľa výsledkov modelu. Podľa ADR-187 dážď aspoň 5 mm za deň panely očistí, takže krátko po daždi je riziko znečistenia nízke. To nie je chyba. `ml/experiments/demo_480_plants.py` prepočítal 52 týždenných termínov dema (december 2025 až november 2026, výsledky v `ml/reports/demo-480-plants.json`):
+
+  | Elektráreň | Upozornenia | November až február | Reset 30. 11. 2026 |
+  |---|---|---|---|
+  | Zdravá | 0 z 52 | 0 zo 17 | 0,22, pod prahom |
+  | Tienenie | 51 z 52 (49× príčina tienenie, 2× znečistenie) | 16 zo 17 | 0,56, tienenie |
+  | Znečistenie | 24 z 52 (vždy príčina znečistenie), 1× alarm podvýroby | 7 zo 17 | 0,25, pod prahom (26. 11. spadlo 15,6 mm) |
+
+  Prah je 0,45. Riziko je skóre modelu, nie pravdepodobnosť: pri upozornení nastane porucha do 14 dní približne v 14 % prípadov (ADR-462). Reset 30. 11. 2026 v skutočnej aplikácii dal rovnaké riziká ako prepočet. Tento scenár ukazuje, že riešenie funguje, nie aký presný je model.
 - **Azure** (nasadené prostredie, `infra/README.md`): `python3 scripts/demo/reset-demo.py --remote`. Heslá z repozitára sa tu nepoužijú, všetko ide z `infra/.env`:
   ```bash
   set -a; . infra/.env; set +a
@@ -26,6 +44,8 @@ Issue #188. Scenár je postavený len na tom, čo API a frontend reálne vedia. 
   python3 scripts/demo/reset-demo.py --remote
   az postgres flexible-server firewall-rule delete -g solarops-rg --server-name $SRV --name demo-reset-temp --yes
   ```
+  V Azure skript riziko **nehodnotí**, iba vypíše príkazy na spustenie jobov `solarops-weather` a `solarops-maintenance-risk`. Spúšťajú sa postupne: druhý až po skončení prvého. Job rizika musí byť najprv nasadený cez `infra/deploy.sh`.
+
   Bez `DEMO_DB_URL` (a bez firewall pravidla) skript len nahrá dáta do prázdnej databázy; ak demo zákazníci existujú, odmietne bežať. SQL ide cez `psql` alebo `docker run postgres:16-alpine` s TLS. Simulátor distribučky je v Azure zapnutý (`ConnectionRequest__Simulator__Enabled=true`). Účty: admin `admin@solarops.local` (`SOLAROPS_ADMIN_PASSWORD`), ostatné roly `*@demo.solarops.local` (`SOLAROPS_DEMO_PASSWORD`).
 - Ukazovanie API: Swagger/OpenAPI `http://localhost:5080/openapi/v1.json`, alebo `.http` súbory v `src/SolarOps.Api/Features/*/`.
 
@@ -36,6 +56,9 @@ Issue #188. Scenár je postavený len na tom, čo API a frontend reálne vedia. 
 | Ján Novák (`novak@…`) | návrh s verziou, prijatá ponuka, podpísaná zmluva so zálohou, inštalácia `Commissioned`, 1 striedač + 2 panely, žiadosť o pripojenie `Draft`, 30 dní výroby s predikciou, alarm podvýroby a tiket z neho | „hotový“ zákazník: pripojenie, zariadenia, monitoring a detekcia |
 | Mária Kováčová (`kovacova@…`) | len zákazník, odberné miesto a žiadosť o návrh (`Requested`) | živý začiatok: obhliadka, návrh, ponuka, zmluva |
 | Peter Horváth (`horvath@…`) | podpísaná zmluva, inštalácia `Planned` | záložný zákazník pre plán B |
+| Katarína Vargová (`vargova@…`) | inštalácia `Commissioned`, zdravá elektráreň, otvorený tiket `Triaged` | riziko pod prahom |
+| Pavol Gajdoš (`gajdos@…`) | inštalácia `Commissioned`, tienenie, len uzavretý tiket | upozornenie, odporúčanie a po prijatí nový tiket |
+| Zuzana Lacko (`lacko@…`) | inštalácia `Commissioned`, znečistenie, tiket s výjazdom o 2 dni | vplyv dažďa na znečistenie |
 
 Katalóg: `DEMO-PAN-450` (panel 450 W, 145 €), `DEMO-INV-10K` (striedač 10 kW, 1 450 €), `DEMO-LAB-INST` (práca, 55 €/h).
 

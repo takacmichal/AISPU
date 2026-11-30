@@ -44,9 +44,9 @@ Mená sú v dátach bez diakritiky (vyhľadávaj napr. „Sabo“, „Kral“).
 | Lucia Mrazova | Podpísaná zmluva, inštalácia Naplánovaná. Distribučka žiada doplnenie žiadosti o pripojenie. |
 | Martin Sabo | Inštalácia v **montáži**, checklist 3 z 9 povinných krokov, zaregistrovaný striedač. |
 | Jozef Kral | Inštalácia v **revízii**: montáž hotová, revízna správa chýba. |
-| Zuzana Lacko | V prevádzke. Tiket „Nizsia vyroba v slnecnych dnoch (demo)“: výjazd technika 2 presunutý na pozajtra 13:00, verejný komentár. |
-| Pavol Gajdos | V prevádzke. Tiket „Vypadok vyroby po burke (demo)“ uzavretý po výjazde s protokolom, materiálom a overením. |
-| Katarina Vargova | V prevádzke. Tiket „Kontrola vyroby po uvedeni do prevadzky (demo)“ zatriedený, priradený technik, bez výjazdu. |
+| Zuzana Lacko | V prevádzke. Tiket „Nizsia vyroba v slnecnych dnoch (demo)“: výjazd technika 2 presunutý na pozajtra 13:00, verejný komentár. 30 dní výroby so znečistením od posledného dažďa. |
+| Pavol Gajdos | V prevádzke. Tiket „Vypadok vyroby po burke (demo)“ uzavretý po výjazde s protokolom, materiálom a overením. 30 dní výroby s tienením jedného stringu. |
+| Katarina Vargova | V prevádzke. Tiket „Kontrola vyroby po uvedeni do prevadzky (demo)“ zatriedený, priradený technik, bez výjazdu. 30 dní výroby bez poruchy. |
 
 Všetky návrhy okrem Kovacovej sú V návrhu s jednou uloženou verziou, žiadny nie je schválený.
 
