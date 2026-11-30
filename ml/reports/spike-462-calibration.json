@@ -1,0 +1,544 @@
+{
+  "config": {
+    "seed": 42,
+    "trees": 300,
+    "augmentation": 10.0
+  },
+  "class_shares_dataset": {
+    "none": 0.826,
+    "soiling": 0.0795,
+    "shading": 0.0362,
+    "string_outage": 0.0338,
+    "derating": 0.0092,
+    "inverter_fault": 0.0153
+  },
+  "class_shares_realistic": {
+    "none": 0.9826,
+    "soiling": 0.00795,
+    "shading": 0.00362,
+    "string_outage": 0.00338,
+    "derating": 0.00092,
+    "inverter_fault": 0.00153
+  },
+  "test_rows": 8596,
+  "test_dataset_shares": {
+    "raw": {
+      "mean_risk": 0.3016,
+      "observed": 0.1849,
+      "ece": 0.1168,
+      "brier": 0.1193,
+      "bins": [
+        {
+          "from": 0.0,
+          "to": 0.1,
+          "rows": 394,
+          "mean_risk": 0.0796,
+          "observed": 0.0812
+        },
+        {
+          "from": 0.1,
+          "to": 0.2,
+          "rows": 3003,
+          "mean_risk": 0.1563,
+          "observed": 0.0749
+        },
+        {
+          "from": 0.2,
+          "to": 0.3,
+          "rows": 2647,
+          "mean_risk": 0.2443,
+          "observed": 0.0997
+        },
+        {
+          "from": 0.3,
+          "to": 0.45,
+          "rows": 1141,
+          "mean_risk": 0.352,
+          "observed": 0.1621
+        },
+        {
+          "from": 0.45,
+          "to": 0.6,
+          "rows": 404,
+          "mean_risk": 0.5174,
+          "observed": 0.3738
+        },
+        {
+          "from": 0.6,
+          "to": 0.8,
+          "rows": 430,
+          "mean_risk": 0.7026,
+          "observed": 0.5465
+        },
+        {
+          "from": 0.8,
+          "to": 1.0,
+          "rows": 577,
+          "mean_risk": 0.9217,
+          "observed": 0.8614
+        }
+      ]
+    },
+    "corrected": {
+      "mean_risk": 0.0622,
+      "observed": 0.1849,
+      "ece": 0.1226,
+      "brier": 0.1288,
+      "bins": [
+        {
+          "from": 0.0,
+          "to": 0.1,
+          "rows": 7578,
+          "mean_risk": 0.0169,
+          "observed": 0.113
+        },
+        {
+          "from": 0.1,
+          "to": 0.2,
+          "rows": 335,
+          "mean_risk": 0.1451,
+          "observed": 0.4896
+        },
+        {
+          "from": 0.2,
+          "to": 0.3,
+          "rows": 166,
+          "mean_risk": 0.2413,
+          "observed": 0.7108
+        },
+        {
+          "from": 0.3,
+          "to": 0.45,
+          "rows": 145,
+          "mean_risk": 0.37,
+          "observed": 0.7724
+        },
+        {
+          "from": 0.45,
+          "to": 0.6,
+          "rows": 112,
+          "mean_risk": 0.5257,
+          "observed": 0.8839
+        },
+        {
+          "from": 0.6,
+          "to": 0.8,
+          "rows": 130,
+          "mean_risk": 0.6784,
+          "observed": 0.9077
+        },
+        {
+          "from": 0.8,
+          "to": 1.0,
+          "rows": 130,
+          "mean_risk": 0.9055,
+          "observed": 0.9385
+        }
+      ]
+    }
+  },
+  "bands": {
+    "test_dataset_shares": {
+      "below": {
+        "rows": 7185,
+        "observed": 0.0983
+      },
+      "alert": {
+        "rows": 1411,
+        "observed": 0.6258
+      }
+    },
+    "test_realistic_shares": {
+      "below": {
+        "rows": 7185,
+        "observed": 0.0108
+      },
+      "alert": {
+        "rows": 1411,
+        "observed": 0.1433
+      }
+    },
+    "real_episodes": {
+      "below": {
+        "rows": 4880,
+        "observed": 0.0184
+      },
+      "alert": {
+        "rows": 603,
+        "observed": 0.141
+      }
+    }
+  },
+  "test_realistic_shares": {
+    "raw": {
+      "mean_risk": 0.2512,
+      "observed": 0.0222,
+      "ece": 0.2291,
+      "brier": 0.0842,
+      "bins": [
+        {
+          "from": 0.0,
+          "to": 0.1,
+          "rows": 394,
+          "mean_risk": 0.0794,
+          "observed": 0.0088
+        },
+        {
+          "from": 0.1,
+          "to": 0.2,
+          "rows": 3003,
+          "mean_risk": 0.1564,
+          "observed": 0.008
+        },
+        {
+          "from": 0.2,
+          "to": 0.3,
+          "rows": 2647,
+          "mean_risk": 0.244,
+          "observed": 0.011
+        },
+        {
+          "from": 0.3,
+          "to": 0.45,
+          "rows": 1141,
+          "mean_risk": 0.3496,
+          "observed": 0.019
+        },
+        {
+          "from": 0.45,
+          "to": 0.6,
+          "rows": 404,
+          "mean_risk": 0.5134,
+          "observed": 0.0563
+        },
+        {
+          "from": 0.6,
+          "to": 0.8,
+          "rows": 430,
+          "mean_risk": 0.686,
+          "observed": 0.1076
+        },
+        {
+          "from": 0.8,
+          "to": 1.0,
+          "rows": 577,
+          "mean_risk": 0.9048,
+          "observed": 0.3832
+        }
+      ]
+    },
+    "corrected": {
+      "mean_risk": 0.0042,
+      "observed": 0.0222,
+      "ece": 0.0181,
+      "brier": 0.0202,
+      "bins": [
+        {
+          "from": 0.0,
+          "to": 0.1,
+          "rows": 8311,
+          "mean_risk": 0.0024,
+          "observed": 0.0186
+        },
+        {
+          "from": 0.1,
+          "to": 0.2,
+          "rows": 126,
+          "mean_risk": 0.1323,
+          "observed": 0.465
+        },
+        {
+          "from": 0.2,
+          "to": 0.3,
+          "rows": 41,
+          "mean_risk": 0.2507,
+          "observed": 0.4186
+        },
+        {
+          "from": 0.3,
+          "to": 0.45,
+          "rows": 46,
+          "mean_risk": 0.3684,
+          "observed": 0.6875
+        },
+        {
+          "from": 0.45,
+          "to": 0.6,
+          "rows": 50,
+          "mean_risk": 0.5268,
+          "observed": 0.8305
+        },
+        {
+          "from": 0.6,
+          "to": 0.8,
+          "rows": 19,
+          "mean_risk": 0.6407,
+          "observed": 0.4595
+        },
+        {
+          "from": 0.8,
+          "to": 1.0,
+          "rows": 3,
+          "mean_risk": 0.8232,
+          "observed": 1.0
+        }
+      ]
+    }
+  },
+  "loss_next_14_days": {
+    "derating": {
+      "mean": 0.0256,
+      "median": 0.018,
+      "p90": 0.0399
+    },
+    "inverter_fault": {
+      "mean": 0.0812,
+      "median": 0.0714,
+      "p90": 0.1415
+    },
+    "none": {
+      "mean": 0.0022,
+      "median": 0.0,
+      "p90": 0.0067
+    },
+    "shading": {
+      "mean": 0.0433,
+      "median": 0.0413,
+      "p90": 0.0733
+    },
+    "soiling": {
+      "mean": 0.0582,
+      "median": 0.0532,
+      "p90": 0.0992
+    },
+    "string_outage": {
+      "mean": 0.1821,
+      "median": 0.1654,
+      "p90": 0.3571
+    }
+  },
+  "cause_of_alerted_faults": {
+    "rows": 883,
+    "correct": 0.9185,
+    "by_cause": {
+      "soiling": {
+        "fault_rows": 811,
+        "alerted": 713,
+        "cause_correct": 701
+      },
+      "shading": {
+        "fault_rows": 273,
+        "alerted": 106,
+        "cause_correct": 100
+      },
+      "string_outage": {
+        "fault_rows": 274,
+        "alerted": 21,
+        "cause_correct": 0
+      },
+      "derating": {
+        "fault_rows": 63,
+        "alerted": 18,
+        "cause_correct": 10
+      },
+      "inverter_fault": {
+        "fault_rows": 168,
+        "alerted": 25,
+        "cause_correct": 0
+      }
+    }
+  },
+  "economics": {
+    "example": {
+      "cause_shares": {
+        "soiling": 0.922,
+        "shading": 0.059,
+        "string_outage": 0.0,
+        "derating": 0.019,
+        "inverter_fault": 0.0
+      },
+      "expected_loss_14_days_kwh": 5.0,
+      "actions": {
+        "remote_diagnostics": {
+          "benefit_eur": 0.0,
+          "cost_eur": 12.5,
+          "net_eur": -12.5
+        },
+        "customer_check": {
+          "benefit_eur": 0.51,
+          "cost_eur": 4.2,
+          "net_eur": -3.69
+        },
+        "preventive_inspection": {
+          "benefit_eur": 1.25,
+          "cost_eur": 12.5,
+          "net_eur": -11.25
+        },
+        "panel_cleaning": {
+          "benefit_eur": 2.18,
+          "cost_eur": 540.0,
+          "net_eur": -537.82
+        },
+        "technician_visit": {
+          "benefit_eur": 0.0,
+          "cost_eur": 205.0,
+          "net_eur": -205.0
+        },
+        "vegetation_trimming": {
+          "benefit_eur": 0.05,
+          "cost_eur": 310.0,
+          "net_eur": -309.95
+        }
+      }
+    },
+    "break_even_daily_kwh": {
+      "remote_diagnostics": {
+        "string_outage": {
+          "alert_kwh_per_day": 1676,
+          "confirmed_kwh_per_day": 235
+        },
+        "derating": {
+          "alert_kwh_per_day": 7452,
+          "confirmed_kwh_per_day": 1043
+        },
+        "inverter_fault": {
+          "alert_kwh_per_day": 16917,
+          "confirmed_kwh_per_day": 2368
+        }
+      },
+      "customer_check": {
+        "soiling": {
+          "alert_kwh_per_day": 360,
+          "confirmed_kwh_per_day": 50
+        },
+        "shading": {
+          "alert_kwh_per_day": 360,
+          "confirmed_kwh_per_day": 50
+        }
+      },
+      "preventive_inspection": {
+        "soiling": {
+          "alert_kwh_per_day": 429,
+          "confirmed_kwh_per_day": 60
+        },
+        "shading": {
+          "alert_kwh_per_day": 857,
+          "confirmed_kwh_per_day": 120
+        },
+        "string_outage": {
+          "alert_kwh_per_day": 1006,
+          "confirmed_kwh_per_day": 141
+        },
+        "derating": {
+          "alert_kwh_per_day": 4471,
+          "confirmed_kwh_per_day": 626
+        },
+        "inverter_fault": {
+          "alert_kwh_per_day": 16917,
+          "confirmed_kwh_per_day": 2368
+        }
+      },
+      "panel_cleaning": {
+        "soiling": {
+          "alert_kwh_per_day": 10299,
+          "confirmed_kwh_per_day": 1442
+        }
+      },
+      "technician_visit": {
+        "string_outage": {
+          "alert_kwh_per_day": 9164,
+          "confirmed_kwh_per_day": 1283
+        },
+        "derating": {
+          "alert_kwh_per_day": 73332,
+          "confirmed_kwh_per_day": 10266
+        },
+        "inverter_fault": {
+          "alert_kwh_per_day": 277432,
+          "confirmed_kwh_per_day": 38840
+        }
+      },
+      "vegetation_trimming": {
+        "shading": {
+          "alert_kwh_per_day": 15188,
+          "confirmed_kwh_per_day": 2126
+        }
+      }
+    }
+  },
+  "real_episodes": {
+    "rows": 5483,
+    "raw": {
+      "mean_risk": 0.2454,
+      "observed": 0.0319,
+      "ece": 0.2135,
+      "brier": 0.0891,
+      "bins": [
+        {
+          "from": 0.0,
+          "to": 0.1,
+          "rows": 643,
+          "mean_risk": 0.0712,
+          "observed": 0.0171
+        },
+        {
+          "from": 0.1,
+          "to": 0.2,
+          "rows": 1904,
+          "mean_risk": 0.1524,
+          "observed": 0.0142
+        },
+        {
+          "from": 0.2,
+          "to": 0.3,
+          "rows": 1520,
+          "mean_risk": 0.243,
+          "observed": 0.0164
+        },
+        {
+          "from": 0.3,
+          "to": 0.45,
+          "rows": 813,
+          "mean_risk": 0.3623,
+          "observed": 0.0332
+        },
+        {
+          "from": 0.45,
+          "to": 0.6,
+          "rows": 416,
+          "mean_risk": 0.5161,
+          "observed": 0.1394
+        },
+        {
+          "from": 0.6,
+          "to": 0.8,
+          "rows": 160,
+          "mean_risk": 0.6776,
+          "observed": 0.1625
+        },
+        {
+          "from": 0.8,
+          "to": 1.0,
+          "rows": 27,
+          "mean_risk": 0.8378,
+          "observed": 0.037
+        }
+      ]
+    },
+    "corrected": {
+      "mean_risk": 0.0018,
+      "observed": 0.0319,
+      "ece": 0.0301,
+      "brier": 0.0316,
+      "bins": [
+        {
+          "from": 0.0,
+          "to": 0.1,
+          "rows": 5483,
+          "mean_risk": 0.0018,
+          "observed": 0.0319
+        }
+      ]
+    }
+  }
+}
