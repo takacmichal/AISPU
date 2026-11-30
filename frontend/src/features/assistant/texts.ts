@@ -1,12 +1,14 @@
 /** Slovak UI strings of the AI assistant (chat, risk explanation, ticket draft). */
 export const T = {
-  disclaimer: 'Odpovede generuje AI a môžu obsahovať chyby. Asistent nič nemení, len odpovedá.',
+  disclaimer: 'Odpovede generuje AI (Google Gemini) a môžu obsahovať chyby. Asistent nič nemení, len odpovedá.',
+  /** The chat goes to Google, an external processor. */
+  privacy: 'Nepíšte do chatu osobné údaje.',
   chat: {
     open: 'AI asistent',
     close: 'Zavrieť asistenta',
     title: 'AI asistent',
     intro:
-      'Pomôžem vám s otázkami o fotovoltike, o práci v SolarOps (ponuky, inštalácie, tikety, monitoring, údržba) a s formulovaním textov.',
+      'Odpoviem na otázky o vašich inštaláciách, ich výrobe, rizikách porúch, odporúčaniach údržby a servisných tiketoch.',
     newConversation: 'Nová konverzácia',
     messages: 'Konverzácia',
     you: 'Vy',
@@ -17,7 +19,6 @@ export const T = {
     counter: (length: number, max: number) => `${length} / ${max}`,
     send: 'Odoslať',
     typing: 'Píšem…',
-    empty: 'Zatiaľ ste nič nenapísali.',
   },
   risk: {
     title: 'Vysvetlenie od AI',
@@ -44,6 +45,7 @@ export const T = {
     tooManyRequests: 'Príliš veľa požiadaviek na asistenta, skúste to o chvíľu.',
     notConfigured: 'AI asistent nie je nakonfigurovaný.',
     unavailable: 'AI asistent je momentálne nedostupný, skúste to neskôr.',
+    expired: 'Konverzácia vypršala alebo bola zmenená. Začnite novú konverzáciu.',
     invalid: 'Požiadavka pre asistenta nie je platná. Skráťte správu alebo začnite novú konverzáciu.',
   },
 } as const

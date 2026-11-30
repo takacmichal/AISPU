@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { createSearchParams, useNavigate } from 'react-router-dom'
+import type { TicketPrefill } from '../tickets/TicketCreatePage'
 import { FormField } from '../../components/forms'
 import { useToast } from '../../components/toast'
 import { DESCRIPTION_MAX, TITLE_MAX } from '../tickets/ticketsApi'
@@ -56,8 +57,9 @@ export function TicketDraftPanel({ recommendationId, installationId }: TicketDra
 
   function create() {
     if (!draft?.available) return
-    const search = createSearchParams({ installationId, title: draft.title, description: draft.description })
-    navigate({ pathname: '/tickets/new', search: `?${search.toString()}` })
+    // Only the id goes to the URL; the drafted text is passed in the router state.
+    const state: TicketPrefill = { title: draft.title, description: draft.description }
+    navigate({ pathname: '/tickets/new', search: `?${createSearchParams({ installationId }).toString()}` }, { state })
   }
 
   const generateButton = (

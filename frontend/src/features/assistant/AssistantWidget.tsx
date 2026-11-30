@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import './assistant.css'
-import { MESSAGE_MAX, assistantErrorMessage, historyToSend, sendChat, type ChatMessage } from './assistantApi'
+import {
+  MESSAGE_MAX,
+  assistantErrorMessage,
+  expiredConversationMessage,
+  historyToSend,
+  sendChat,
+  type ChatMessage,
+} from './assistantApi'
 import { T } from './texts'
 
 const TEXT = T.chat
@@ -64,14 +71,16 @@ export function AssistantWidget() {
     setError(null)
     setBusy(true)
     try {
-      const reply = await sendChat(historyToSend(next), controller.signal)
-      setMessages([...next, { role: 'model', text: reply }])
+      const { reply, replySignature } = await sendChat(historyToSend(next), controller.signal)
+      setMessages([...next, { role: 'model', text: reply, signature: replySignature }])
     } catch (failure) {
       if (controller.signal.aborted) return
       // The question goes back to the input, so the history keeps alternating user and assistant messages.
-      setMessages(before)
+      // A rejected signature means the history is no longer valid: it is dropped and the question can be sent again.
+      const expired = expiredConversationMessage(failure)
+      setMessages(expired ? [] : before)
       setText(message)
-      setError(assistantErrorMessage(failure))
+      setError(expired ?? assistantErrorMessage(failure))
     } finally {
       if (pending.current === controller) {
         pending.current = null
@@ -143,7 +152,7 @@ export function AssistantWidget() {
           <div ref={bodyRef} className="assistant-panel__body">
             <p className="assistant-panel__intro">{TEXT.intro}</p>
             <p role="note" className="assistant-note">
-              {T.disclaimer}
+              {T.disclaimer} {T.privacy}
             </p>
             {messages.length > 0 && (
               <ol className="assistant-messages" aria-label={TEXT.messages}>
@@ -178,6 +187,7 @@ export function AssistantWidget() {
               id={`${id}-input`}
               rows={2}
               maxLength={MESSAGE_MAX}
+              readOnly={busy}
               placeholder={TEXT.placeholder}
               aria-describedby={`${hintId} ${counterId}`}
               value={text}

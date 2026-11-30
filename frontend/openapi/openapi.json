@@ -16723,6 +16723,13 @@
             "minLength": 1,
             "type": "string",
             "description": "Text of the message."
+          },
+          "signature": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "replySignature of the assistant reply, sent back unchanged with every model message; omitted for user messages."
           }
         },
         "description": "One message of the conversation."
@@ -16754,13 +16761,18 @@
       },
       "AssistantChatResponse": {
         "required": [
-          "reply"
+          "reply",
+          "replySignature"
         ],
         "type": "object",
         "properties": {
           "reply": {
             "type": "string",
             "description": "Plain text answer of the assistant."
+          },
+          "replySignature": {
+            "type": "string",
+            "description": "Signature of the reply; send it back with this message in the next request."
           }
         },
         "description": "Answer of the AI assistant."

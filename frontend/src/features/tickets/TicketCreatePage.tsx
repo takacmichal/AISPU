@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import type { FieldErrors } from '../../api/problem'
 import { useAuth } from '../../auth/AuthContext'
 import { Skeleton } from '../../components/Skeleton'
@@ -13,22 +13,42 @@ import { emptyTicketValues, toTicketRequest, validateTicket, type TicketFormValu
 import './tickets.css'
 import { MAX_ATTACHMENTS, TICKET_PRIORITIES, createTicket, listInstallationOptions, type TicketPriority } from './ticketsApi'
 
+/** Prefill passed in the router state, so free text (e.g. an AI draft) does not end up in the URL and its history. */
+export interface TicketPrefill {
+  title?: string
+  description?: string
+}
+
+function prefillOf(state: unknown): TicketPrefill {
+  if (typeof state !== 'object' || state === null) return {}
+  const { title, description } = state as Record<string, unknown>
+  return {
+    title: typeof title === 'string' ? title : undefined,
+    description: typeof description === 'string' ? description : undefined,
+  }
+}
+
 /**
  * `/tickets/new`: fault report (customer) or manual ticket (staff, with optional priority).
- * `?installationId=&title=&description=` prefill the form (e.g. from an underproduction period in monitoring).
+ * `?installationId=` preselects the installation. Title and description come from the router state (`TicketPrefill`,
+ * AI ticket draft) or from `?title=&description=` (generated texts of underproduction and alarms in monitoring).
  */
 export default function TicketCreatePage() {
   const navigate = useNavigate()
   const toast = useToast()
   const { roles } = useAuth()
   const [params] = useSearchParams()
+  const { state } = useLocation()
   const staff = roles.some((r) => r !== 'Customer')
-  const [initial] = useState<TicketFormValues>(() => ({
-    ...emptyTicketValues,
-    installationId: params.get('installationId') ?? '',
-    title: params.get('title') ?? '',
-    description: params.get('description') ?? '',
-  }))
+  const [initial] = useState<TicketFormValues>(() => {
+    const prefill = prefillOf(state)
+    return {
+      ...emptyTicketValues,
+      installationId: params.get('installationId') ?? '',
+      title: prefill.title ?? params.get('title') ?? '',
+      description: prefill.description ?? params.get('description') ?? '',
+    }
+  })
   const [values, setValues] = useState<TicketFormValues>(initial)
   const [clientErrors, setClientErrors] = useState<FieldErrors>({})
   const saved = useRef(false)
