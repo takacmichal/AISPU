@@ -19,6 +19,7 @@ Nové ADR pridávaj v rovnakom formáte (Kontext, Možnosti, Rozhodnutie, Dôsle
 | #222 | [Obnovovanie dashboardu](spike-222-obnovovanie-dashboardu.md) | Polling: dashboard a výroba 5 min, alarmy 60 s; SignalR/SSE až pri reálnej potrebe |
 | #277 | [Revízia nasadenia v Azure](spike-277-nasadenie-azure-revizia.md) | Poland Central, frontend v nginx kontajneri v Container Apps (SWA na predplatnom zakázané), migrácie a úlohy na pozadí ako Container Apps Jobs, heslo admina z tajomstva |
 | #461 | [Dataset a cieľová premenná pre predikciu porúch](spike-461-dataset-predikcia-poruch.md) | 19 zdravých pevných polí DKASC (ročné súbory 2023 a 2024) s vloženými poruchami, cieľ = porucha so stratou ≥ 5 % do 14 dní, pole × deň, delenie podľa poľa a času; 9 polí s reálnymi epizódami na overenie |
+| #462 | [Rozhodovacia logika preskriptívnych opatrení](spike-462-preskriptivna-logika.md) | 7 opatrení, podiel porúch pri upozornení 14 % namiesto surového rizika, zásah len pri kladnom čistom prínose, inak lacné overenie do 15 € alebo sledovanie; ceny v konfigurácii |
 
 Ďalšie záväzné rozhodnutia Sprintu 1 (autentifikácia #218, roly #207, PDF #219, časové rady #220, ML integrácia #196, hosting #211)
 dopĺňajú samostatné dokumentačné PR.
