@@ -100,6 +100,17 @@ Modul `Features/Maintenance` (#471) denne vyhodnotí každú monitorovanú inšt
 - **Rovnaké príznaky ako pri tréningu:** `DailyFeatureBuilder` musí počítať to isté ako `daily_features` v Pythone. Obe strany sa testujú na spoločnom súbore `tests/SolarOps.Api.Tests/Unit/Maintenance/daily-features.json`, ktorý vytvára `ml/tests/test_feature_parity.py`.
 - **Čítanie:** `GET /api/maintenance/risks`, `GET /api/maintenance/risks/{id}` a `GET /api/installations/{id}/maintenance-risks` (ukážky v `Features/Maintenance/maintenance.http`). ML službu nevolajú.
 
+### Odporúčané opatrenia
+
+Denné hodnotenie rizika zároveň rozhodne o opatrení podľa ADR #462 (#472). Hodnotenie aj odporúčanie sa uložia v jednej transakcii. Rozhodujú náklady, riziko a čas, priorita určuje poradie.
+
+- **Pravdepodobnosť:** riziko z modelu ňou nie je, slúži len na upozornenie. Výpočet používa podiel porúch pri upozornení `AlertProbability` (14 %). Platí pre súčasný model a prah, po ich zmene ho treba znova zmerať.
+- **Výber:** pri znečistení a predpovedi aspoň 5 mm dažďa za deň (do 48 hodín) sa len sleduje. Inak vyhrá opatrenie s najvyšším kladným čistým prínosom. Ak sa neoplatí nič, odporučí sa overenie najviac za `VerificationLimitEur` (15 €): prehliadka pri výjazde naplánovanom do 14 dní, kontrola zákazníkom zo zeme alebo vzdialená diagnostika. Čistý prínos overenia môže byť záporný, API ho vždy vráti.
+- **Denný prepočet:** elektráreň má najviac jedno odporúčanie `Proposed` a ďalšie hodnotenie ho aktualizuje. Pri rovnakom opatrení ostáva pôvodný termín, pri prehliadke platí deň výjazdu a pri sledovaní nasledujúci deň. Keď riziko klesne pod prah, nerozhodnuté odporúčanie sa zmaže. Preskočený deň (napr. s alarmom) ho nemení, rozhodnuté (`Accepted`, `Rejected`) sa nemenia nikdy.
+- **Nastavenie:** ceny, prahy, straty a účinnosti sú len v `Maintenance:Prescription` v `appsettings.json`. Zdroje a predpoklady uvádza ADR #462. Neúplné alebo neplatné nastavenie zastaví API pri štarte. Cenu zmení napr. premenná `Maintenance__Prescription__Actions__PanelCleaning__CostEur`.
+- **Vysvetliteľnosť:** s odporúčaním sa ukladá slovenské zdôvodnenie a v stĺpci `calculation` aj vstupy, nastavenia a porovnané opatrenia. Neskoršia zmena cien tak nezmení dôvod staršieho rozhodnutia.
+- **Čítanie:** `GET /api/maintenance/recommendations` a `GET /api/maintenance/recommendations/{id}`, len Admin a Operator, lebo obsahujú interné náklady. Prijatie a zamietnutie doplní #473.
+
 ## Časté chyby
 
 | Príznak | Príčina a riešenie |

@@ -1557,6 +1557,145 @@ namespace SolarOps.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("installation_revision_reports", (string)null);
                 });
 
+            modelBuilder.Entity("SolarOps.Api.Features.Maintenance.MaintenanceRecommendation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("action");
+
+                    b.Property<double>("AlertProbability")
+                        .HasColumnType("double precision")
+                        .HasColumnName("alert_probability");
+
+                    b.Property<Guid>("AssessmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assessment_id");
+
+                    b.Property<decimal>("BenefitEur")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)")
+                        .HasColumnName("benefit_eur");
+
+                    b.Property<string>("CalculationJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("calculation");
+
+                    b.Property<decimal>("CostEur")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)")
+                        .HasColumnName("cost_eur");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<double>("DailyEnergyKwh")
+                        .HasColumnType("double precision")
+                        .HasColumnName("daily_energy_kwh");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<DateOnly>("DueOn")
+                        .HasColumnType("date")
+                        .HasColumnName("due_on");
+
+                    b.Property<decimal>("ExpectedLossEur")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)")
+                        .HasColumnName("expected_loss_eur");
+
+                    b.Property<double>("ExpectedLossKwh")
+                        .HasColumnType("double precision")
+                        .HasColumnName("expected_loss_kwh");
+
+                    b.Property<Guid>("InstallationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("installation_id");
+
+                    b.Property<string>("LikelyCause")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("likely_cause");
+
+                    b.Property<string>("ModelVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model_version");
+
+                    b.Property<decimal>("NetBenefitEur")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)")
+                        .HasColumnName("net_benefit_eur");
+
+                    b.Property<DateOnly?>("PlannedVisitOn")
+                        .HasColumnType("date")
+                        .HasColumnName("planned_visit_on");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("priority");
+
+                    b.Property<bool>("RainExpected")
+                        .HasColumnType("boolean")
+                        .HasColumnName("rain_expected");
+
+                    b.Property<string>("Rationale")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("rationale");
+
+                    b.Property<double>("Risk")
+                        .HasColumnType("double precision")
+                        .HasColumnName("risk");
+
+                    b.Property<double>("RiskThreshold")
+                        .HasColumnType("double precision")
+                        .HasColumnName("risk_threshold");
+
+                    b.Property<string>("Rule")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("rule");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_maintenance_recommendations");
+
+                    b.HasIndex("InstallationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_maintenance_recommendations_proposed")
+                        .HasFilter("state = 'Proposed'");
+
+                    b.HasIndex("InstallationId", "CreatedAt")
+                        .HasDatabaseName("ix_maintenance_recommendations_installation_id_created_at");
+
+                    b.ToTable("maintenance_recommendations", (string)null);
+                });
+
             modelBuilder.Entity("SolarOps.Api.Features.Maintenance.MaintenanceRiskAssessment", b =>
                 {
                     b.Property<Guid>("Id")

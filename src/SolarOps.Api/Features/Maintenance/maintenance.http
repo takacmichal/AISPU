@@ -1,4 +1,4 @@
-# Fault risk of the installations (#471). The results come from the daily evaluation:
+# Fault risk of the installations (#471) and recommended actions (#472). The results come from the daily evaluation:
 #   dotnet run --project src/SolarOps.Api -- --job maintenance-risk
 # (the ML service must run with a stored risk model, see ml/README.md, and Ml:BaseUrl point to it).
 # Port matches launchSettings.json (http profile). Paste a bearer token from POST /api/auth/login.
@@ -6,6 +6,7 @@
 @token = paste-access-token
 @installationId = 00000000-0000-0000-0000-000000000000
 @assessmentId = 00000000-0000-0000-0000-000000000000
+@recommendationId = 00000000-0000-0000-0000-000000000000
 
 ### Latest risk of every installation, the highest first (a customer gets only its own)
 GET {{baseUrl}}/api/maintenance/risks
@@ -21,4 +22,16 @@ Authorization: Bearer {{token}}
 
 ### Risk of one installation over the last 30 days, oldest first
 GET {{baseUrl}}/api/installations/{{installationId}}/maintenance-risks?days=30
+Authorization: Bearer {{token}}
+
+### Proposed recommendations, the highest expected loss (and priority) first (Admin, Operator)
+GET {{baseUrl}}/api/maintenance/recommendations?state=Proposed
+Authorization: Bearer {{token}}
+
+### Filtered by action and name, the nearest date first (Admin, Operator)
+GET {{baseUrl}}/api/maintenance/recommendations?action=CustomerCheck&q=nitra&sortBy=dueOn&sortDir=asc&page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### One recommendation with its costs, benefit, date, priority and rationale (Admin, Operator)
+GET {{baseUrl}}/api/maintenance/recommendations/{{recommendationId}}
 Authorization: Bearer {{token}}
