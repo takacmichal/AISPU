@@ -7,11 +7,19 @@ What it does (idempotent, safe to run repeatedly):
      Demo rows are recognised by customer e-mail '*@demo.solarops.local' and catalog code 'DEMO-*'.
      Nothing else in the database is touched.
   3. Re-creates the demo data through the public API (so business rules and numbering apply).
-  4. Fills Novak's plant with production (unless --no-production): 30 days of 5-minute telemetry from the
-     simulator in ml/, driven by the real weather of those days, the ML prediction for the same days and a
-     power drop over the last two days, which the ML detection turns into an underproduction alarm and a
-     service ticket. Needs `uv` (ml/), internet (Open-Meteo) and the ML service behind the API.
-  5. Prints a structural fingerprint (no ids/timestamps) of the demo data, so two runs can be diffed.
+  4. Fills the four commissioned plants with production (unless --no-production): 30 days of 5-minute telemetry
+     from the simulator in ml/, driven by the real weather of those days, and the ML prediction for the same days.
+     Needs `uv` (ml/), internet (Open-Meteo) and the ML service behind the API. The plants differ (issue #480):
+       - Novak: power drop over the last two days -> underproduction alarm and a service ticket,
+       - Vargova: healthy,
+       - Lacko: soiling since the last rain of >= 5 mm, which cleans the panels (ADR #187),
+       - Gajdos: one of two strings is shaded for 4 hours around noon.
+     The faults follow ADR #187 and are not adjusted to the model. Its results depend on the weather: shortly
+     after rain there is little soiling and the risk is low (docs/demo/scenar.md).
+  5. Evaluates the fault risk and the recommendations: locally it runs the API jobs `weather-refresh` (the rain
+     forecast) and `maintenance-risk` from the last `dotnet build`, with --remote it only prints the commands.
+     The ML service needs the stored risk model (ml/README.md). Without it the rest of the data still works.
+  6. Prints a structural fingerprint (no ids/timestamps) of the demo data, so two runs can be diffed.
 
 Accounts: Admin (DEMO_EMAIL), Sales, Designer, Operator, two technicians and the customer portal account of Novak
 (see ROLE_ACCOUNTS, PORTAL_EMAIL); docs/frontend-prechod.md walks through the frontend with them.
@@ -37,6 +45,8 @@ Configuration (environment, local defaults only):
   DEMO_DB_URL     default Host=localhost;Port=5432;Database=solarops;Username=solarops;Password=solarops
   DEMO_EMAIL      default demo@solarops.local   (user with role Admin)
   DEMO_PASSWORD   default DemoPass12345
+The local jobs use DEMO_DB_URL and inherit the environment. If the API does not use the ML service on
+http://localhost:8000, set the same Ml__BaseUrl for this script.
 
 Usage: python3 scripts/demo/reset-demo.py [--no-seed] [--no-production]
 
@@ -51,6 +61,7 @@ Deployed environment (Azure, docs/demo/scenar.md): python3 scripts/demo/reset-de
 from __future__ import annotations
 
 import base64
+import csv
 import itertools
 import json
 import os
@@ -64,6 +75,7 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 API_URL = os.environ.get("DEMO_API_URL", "http://localhost:5080").rstrip("/")
 DB_URL = os.environ.get(
@@ -93,16 +105,23 @@ DEMO_DOMAIN = "demo.solarops.local"
 DEMO_PDF_BASE64 = base64.b64encode(b"%PDF-1.4 demo revision report").decode()
 DEMO_PHOTO_BASE64 = "/9j/4AAQSkZJRg=="  # the same tiny JPEG header as in Tickets.http
 
-# Location and roof of every demo design; the production of Novak's plant is simulated for the same place.
+# Location and roof of every demo design; the production is simulated for the same place.
 DEMO_LATITUDE, DEMO_LONGITUDE = 48.31, 18.08
 DEMO_TILT_DEG, DEMO_AZIMUTH_DEG = 35, 0
-NOVAK_PANELS = 22
+# Panels and simulator seed of every plant with production. ml/experiments/demo_480_plants.py uses the same values.
+PRODUCTION_PLANTS = {"novak": (22, 188), "vargova": (24, 483), "lacko": (22, 481), "gajdos": (20, 482)}
 PANEL_KWP, INVERTER_AC_KW = 0.45, 10.0
 # The weather backfill and the past prediction accept at most 31 days, both ending yesterday.
 PRODUCTION_DAYS = 30
 # Output drops to 55 % for the last two days: inside the 72 h detection lookback and still going on at the end.
 FAULT_DAYS, FAULT_SEVERITY = 2, 0.45
-SIMULATOR_SEED = 188
+# Soiling (Lacko) and shading (Gajdos) within the ranges of ADR #187.
+SOILING_PER_DAY, SOILING_CAP, SOILING_MAX_DAYS, RAIN_RESET_MM = 0.003, 0.25, 90, 5.0
+SHADING_SEVERITY, SHADING_STRING, SHADING_CENTER_H, SHADING_HOURS = 0.2, 1, 12, 4
+LOCAL_ZONE = ZoneInfo("Europe/Bratislava")
+# Jobs of the API that evaluate the fault risk; the recommendation also uses the rain forecast.
+RISK_JOBS = {"weather-refresh": "solarops-weather", "maintenance-risk": "solarops-maintenance-risk"}
+JOB_TIMEOUT_S = 600
 SLOW_CALL_TIMEOUT_S = 300
 
 CHECKLIST_CODES = ("SiteSafety", "MountingStructure", "PanelsMounted", "DcCabling", "InverterMounted", "Protections",
@@ -481,8 +500,8 @@ def seed() -> dict:
     ids["technician2"] = tech2
 
     # Novak: complete flow up to a commissioned installation (the "finished customer" of the demo)
-    design("novak", "Zakaznik chce FVE na rodinny dom", "configured", panels=NOVAK_PANELS)
-    quote_contract("novak", "Novak", NOVAK_PANELS, "signed")
+    design("novak", "Zakaznik chce FVE na rodinny dom", "configured", panels=PRODUCTION_PLANTS["novak"][0])
+    quote_contract("novak", "Novak", PRODUCTION_PLANTS["novak"][0], "signed")
     inst = ids["novak_installation"]
     connection_request("novak", inst, "24ZDEMO00000001A", 25, until="concluded")
     commissioned_installation("novak", inst, [tech], offset_days=3, panel_count=2, accepted_by="Jan Novak")
@@ -537,8 +556,8 @@ def seed() -> dict:
     to_inspection(inst)
 
     # Lacko: commissioned; a planned visit for a ticket with a rescheduled date and a public comment
-    design("lacko", "Zakaznicka ziadost, FVE s akumulaciou", "configured")
-    quote_contract("lacko", "Lacko", 22, "signed")
+    design("lacko", "Zakaznicka ziadost, FVE s akumulaciou", "configured", panels=PRODUCTION_PLANTS["lacko"][0])
+    quote_contract("lacko", "Lacko", PRODUCTION_PLANTS["lacko"][0], "signed")
     inst = ids["lacko_installation"]
     connection_request("lacko", inst, eic_code(9), 25, until="concluded")
     commissioned_installation("lacko", inst, [tech2], offset_days=9, panel_count=2, accepted_by="Zuzana Lacko")
@@ -555,8 +574,9 @@ def seed() -> dict:
     ticket_note(t, "Technik sa ozve do 24 hodin, termin potvrdime.")
 
     # Gajdos: commissioned; ticket closed through a full visit (protocol, materials, verification)
-    design("gajdos", "Zakaznik chce FVE a stratu zo zvysovania ceny elektriny", "configured", panels=20)
-    quote_contract("gajdos", "Gajdos", 20, "signed")
+    design("gajdos", "Zakaznik chce FVE a stratu zo zvysovania ceny elektriny", "configured",
+           panels=PRODUCTION_PLANTS["gajdos"][0])
+    quote_contract("gajdos", "Gajdos", PRODUCTION_PLANTS["gajdos"][0], "signed")
     inst = ids["gajdos_installation"]
     connection_request("gajdos", inst, eic_code(10), 25, until="concluded")
     commissioned_installation("gajdos", inst, [tech], offset_days=11, panel_count=2, accepted_by="Pavol Gajdos")
@@ -579,8 +599,9 @@ def seed() -> dict:
     api("POST", f"/api/tickets/{t}/close", {"note": "Vyroba obnovena"})
 
     # Vargova: commissioned; ticket triaged with a technician assigned, visit not planned yet
-    design("vargova", "Zakaznicka ziadost, FVE na chatu v Tatrach", "configured", panels=24)
-    quote_contract("vargova", "Vargova", 24, "signed")
+    design("vargova", "Zakaznicka ziadost, FVE na chatu v Tatrach", "configured",
+           panels=PRODUCTION_PLANTS["vargova"][0])
+    quote_contract("vargova", "Vargova", PRODUCTION_PLANTS["vargova"][0], "signed")
     inst = ids["vargova_installation"]
     connection_request("vargova", inst, eic_code(11), 20, until="concluded")
     commissioned_installation("vargova", inst, [tech], offset_days=13, panel_count=2, accepted_by="Katarina Vargova")
@@ -603,50 +624,133 @@ def run_ml(*args: str) -> None:
         die(f"{args[0]} failed: {proc.stderr.strip()[-1500:]}")
 
 
-def seed_production(ids: dict) -> dict:
-    """Production of Novak's plant: telemetry, ML prediction and an underproduction alarm with a ticket.
+def soiling_start(weather_file: Path, last: date) -> date:
+    """The first day after the last rain that cleans the panels (ADR #187), at most SOILING_MAX_DAYS before `last`."""
+    rain: dict[date, float] = {}
+    with weather_file.open(encoding="utf-8", newline="") as file:
+        for row in csv.DictReader(file):
+            # Open-Meteo labels an hour by its end.
+            hour = datetime.fromisoformat(row["time"].replace("Z", "+00:00")) - timedelta(hours=1)
+            day = hour.astimezone(LOCAL_ZONE).date()
+            rain[day] = rain.get(day, 0.0) + float(row["precipitation_mm"] or 0)
+    earliest = last - timedelta(days=SOILING_MAX_DAYS)
+    cleaned = [day for day, mm in rain.items() if day <= last and mm >= RAIN_RESET_MM]
+    return max(earliest, max(cleaned) + timedelta(days=1)) if cleaned else earliest
+
+
+def plant_fault(key: str, weather_file: Path, first: date, today: date) -> tuple[str | None, str]:
+    """The simulator fault of a plant (None without a fault) and its description."""
+    end = f"{today.isoformat()}T00:00Z"
+    if key == "novak":
+        start = today - timedelta(days=FAULT_DAYS)
+        return (f"power_drop,{start.isoformat()}T00:00Z,{end},{FAULT_SEVERITY}",
+                f"power drop of {FAULT_SEVERITY:.0%} over the last {FAULT_DAYS} days")
+    if key == "lacko":
+        start = soiling_start(weather_file, today - timedelta(days=1))
+        days = (today - start).days
+        if days <= 0:
+            return None, "no soiling, the rain of yesterday cleaned the panels"
+        return (f"soiling,{start.isoformat()}T00:00Z,{end},{SOILING_CAP},rate={SOILING_PER_DAY}",
+                f"soiling of {SOILING_PER_DAY:.1%} per day for {days} days")
+    if key == "gajdos":
+        return (f"shading,{first.isoformat()}T00:00Z,{end},{SHADING_SEVERITY},"
+                f"string={SHADING_STRING},center={SHADING_CENTER_H},hours={SHADING_HOURS}",
+                f"string {SHADING_STRING} loses {SHADING_SEVERITY:.0%} for {SHADING_HOURS} hours around noon")
+    return None, "healthy"
+
+
+def seed_production(ids: dict) -> None:
+    """Production of the commissioned plants: telemetry, ML prediction and the underproduction alarm of Novak.
 
     The ML prediction comes from the Open-Meteo archive stored by the weather backfill; the simulator gets the
-    same archive, so the healthy days match the prediction and only the injected power drop is an anomaly.
+    same archive, so healthy days match the prediction and only the injected faults differ.
     """
-    inst = ids["novak_installation"]
     today = datetime.now(timezone.utc).date()
     first, last = today - timedelta(days=PRODUCTION_DAYS), today - timedelta(days=1)
     period = {"from": first.isoformat(), "to": last.isoformat()}
-    kwp = NOVAK_PANELS * PANEL_KWP
-
-    inverter = next(d for d in api("GET", f"/api/installations/{inst}/devices?type=Inverter"))
-    key = api("POST", f"/api/installations/{inst}/api-keys")["apiKey"]
 
     print(f"  weather {first}..{last} (Open-Meteo archive, every installation with coordinates) ...")
     # Weather and ML calls are synchronous and slow on the smallest Azure replicas.
     backfill = api("POST", "/api/weather/backfill", period, timeout=SLOW_CALL_TIMEOUT_S)
-    status = next((i["status"] for i in backfill["items"] if i["installationId"] == inst), None)
-    if status != "Updated":
-        die(f"weather backfill for Novak's installation ended with {status}: {backfill}")
-    past = api("POST", f"/api/installations/{inst}/analysis/past", period, timeout=SLOW_CALL_TIMEOUT_S)
+    statuses = {i["installationId"]: i["status"] for i in backfill["items"]}
+    for key in PRODUCTION_PLANTS:
+        status = statuses.get(ids[f"{key}_installation"])
+        if status != "Updated":
+            die(f"weather backfill for the installation of '{key}' ended with {status}: {backfill}")
 
-    print(f"  telemetry from the simulator, power drop of {FAULT_SEVERITY:.0%} over the last {FAULT_DAYS} days ...")
-    fault_start = datetime.combine(today - timedelta(days=FAULT_DAYS), datetime.min.time(), timezone.utc)
     with tempfile.TemporaryDirectory() as tmp:
-        weather_file, batches_file = Path(tmp, "weather.csv"), Path(tmp, "batches.json")
-        coords = ("--lat", str(DEMO_LATITUDE), "--lon", str(DEMO_LONGITUDE))
+        weather_file = Path(tmp, "weather.csv")
+        # The soiling needs the rain from before the production (one more day, so the first local day is complete).
         # Open-Meteo labels an hour by its end: the last hour of yesterday is labelled today 00:00 (like the backfill).
-        run_ml("solarops_ml.weather", "fetch", *coords, "--start", first.isoformat(), "--end", today.isoformat(),
+        run_ml("solarops_ml.weather", "fetch", "--lat", str(DEMO_LATITUDE), "--lon", str(DEMO_LONGITUDE),
+               "--start", (last - timedelta(days=SOILING_MAX_DAYS + 1)).isoformat(), "--end", today.isoformat(),
                "--source", "archive", "--format", "csv", "--no-cache", "--out", str(weather_file))
-        run_ml("solarops_ml.simulator", *coords, "--tilt", str(DEMO_TILT_DEG), "--azimuth", str(DEMO_AZIMUTH_DEG),
-               "--capacity-kwp", str(kwp), "--dc-ac-ratio", str(kwp / INVERTER_AC_KW),
-               "--weather", str(weather_file), "--seed", str(SIMULATOR_SEED),
-               "--start", f"{first.isoformat()}T00:00Z", "--end", f"{today.isoformat()}T00:00Z",
-               "--device-id", inverter["id"], "--installation-id", inst,
-               "--fault", f"power_drop,{fault_start.isoformat()},{today.isoformat()}T00:00Z,{FAULT_SEVERITY}",
-               "--out", str(batches_file))
-        batches = json.loads(batches_file.read_text(encoding="utf-8"))
-    stored = sum(api("POST", "/api/telemetry", batch, expect=(202,), api_key=key)["stored"] for batch in batches)
+        for key, (panels, simulator_seed) in PRODUCTION_PLANTS.items():
+            fault, description = plant_fault(key, weather_file, first, today)
+            print(f"  {key}: {description} ...")
+            result = seed_plant_production(ids[f"{key}_installation"], panels * PANEL_KWP, simulator_seed, fault,
+                                           period, weather_file, Path(tmp, f"{key}.json"))
+            print("    " + ", ".join(f"{k}={result[k]}" for k in (
+                "readings", "predictedPastHours", "alarms", "ongoingAlarms", "ticketsCreated")))
 
-    print("  ML analysis (prediction + underproduction detection) ...")
+
+def seed_plant_production(inst: str, kwp: float, simulator_seed: int, fault: str | None, period: dict,
+                          weather_file: Path, batches_file: Path) -> dict:
+    """Past prediction, simulated telemetry and the ML analysis (prediction + underproduction detection)."""
+    inverter = next(d for d in api("GET", f"/api/installations/{inst}/devices?type=Inverter"))
+    key = api("POST", f"/api/installations/{inst}/api-keys")["apiKey"]
+    past = api("POST", f"/api/installations/{inst}/analysis/past", period, timeout=SLOW_CALL_TIMEOUT_S)
+    end = date.fromisoformat(period["to"]) + timedelta(days=1)
+    run_ml("solarops_ml.simulator", "--lat", str(DEMO_LATITUDE), "--lon", str(DEMO_LONGITUDE),
+           "--tilt", str(DEMO_TILT_DEG), "--azimuth", str(DEMO_AZIMUTH_DEG),
+           "--capacity-kwp", str(kwp), "--dc-ac-ratio", str(kwp / INVERTER_AC_KW),
+           "--weather", str(weather_file), "--seed", str(simulator_seed),
+           "--start", f"{period['from']}T00:00Z", "--end", f"{end.isoformat()}T00:00Z",
+           "--device-id", inverter["id"], "--installation-id", inst,
+           *(("--fault", fault) if fault else ()), "--out", str(batches_file))
+    batches = json.loads(batches_file.read_text(encoding="utf-8"))
+    stored = sum(api("POST", "/api/telemetry", batch, expect=(202,), api_key=key)["stored"] for batch in batches)
     analysis = api("POST", f"/api/installations/{inst}/analysis", timeout=SLOW_CALL_TIMEOUT_S)
     return {"readings": stored, "predictedPastHours": past["predictedHours"], **analysis}
+
+
+def run_risk_jobs() -> bool:
+    """Run the jobs against the local database (they cannot be started through the API). False when one fails."""
+    dotnet = shutil.which("dotnet")
+    if not dotnet:
+        print("WARNING: dotnet not found, the fault risk was not evaluated.", file=sys.stderr)
+        return False
+    # The database of the reset wins over the settings; without a launch profile the environment must be set.
+    env = {"ASPNETCORE_ENVIRONMENT": "Development", **os.environ, "ConnectionStrings__Postgres": DB_URL}
+    for job in RISK_JOBS:
+        # --no-build: a build would replace the files of an API that is running from the same folder.
+        cmd = [dotnet, "run", "--no-build", "--no-launch-profile", "--project", "src/SolarOps.Api", "--", "--job", job]
+        try:
+            proc = subprocess.run(cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=JOB_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            print(f"WARNING: job {job} did not finish in {JOB_TIMEOUT_S} s.", file=sys.stderr)
+            return False
+        if proc.returncode != 0:
+            output = [line for line in (proc.stdout + proc.stderr).splitlines() if not line.startswith("         at ")]
+            print(f"WARNING: job {job} failed (run `dotnet build`; the ML service needs the risk model, ml/README.md):\n"
+                  + "\n".join(output[-15:]), file=sys.stderr)
+            return False
+    return True
+
+
+def print_risks(ids: dict) -> None:
+    """The stored results as the API returns them, also when there is no alert."""
+    recommendations = {r["installationId"]: r["action"]
+                       for r in api("GET", "/api/maintenance/recommendations?pageSize=100")["items"]}
+    for key in PRODUCTION_PLANTS:
+        inst = ids[f"{key}_installation"]
+        history = api("GET", f"/api/installations/{inst}/maintenance-risks?days=2")["items"]
+        if not history:
+            print(f"  {key}: not evaluated (for example a day with an underproduction alarm or too little light)")
+            continue
+        latest = max(history, key=lambda r: r["day"])
+        print(f"  {key}: {latest['day']} risk={latest['risk']:.4f} threshold={latest['riskThreshold']} "
+              f"cause={latest['likelyCause']} recommendation={recommendations.get(inst)}")
 
 
 def summary() -> str:
@@ -697,17 +801,26 @@ def main() -> None:
         return
     print("Seeding through the API ...")
     ids = seed()
+    risk_evaluated = True
     if "--no-production" not in sys.argv:
-        print("Production of Novak's plant ...")
-        production = seed_production(ids)
-        print("  " + ", ".join(f"{k}={production[k]}" for k in (
-            "readings", "predictedPastHours", "alarms", "ongoingAlarms", "ticketsCreated")))
+        print("Production of the commissioned plants ...")
+        seed_production(ids)
+        if REMOTE:
+            print("Nothing was evaluated. Start these jobs one after another, when the previous one has finished:")
+            for azure_job in RISK_JOBS.values():
+                print(f"  az containerapp job start -g solarops-rg -n {azure_job}")
+        else:
+            print("Fault risk and recommendations ...")
+            risk_evaluated = run_risk_jobs()
+            if risk_evaluated:
+                print_risks(ids)
     print("\nDemo ids:")
     for key, value in ids.items():
         print(f"  {key:28} {value}")
     print("\nStructure fingerprint:")
     print(summary())
-    print(f"\nLogin: {EMAIL} / (DEMO_PASSWORD)\nDone.")
+    print(f"\nLogin: {EMAIL} / (DEMO_PASSWORD)")
+    print("Done." if risk_evaluated else "Done, but the fault risk was NOT evaluated (see the warning above).")
 
 
 if __name__ == "__main__":
