@@ -8,6 +8,8 @@ One row = one array, one replica (a different seed of injected faults) and one l
 * ``target`` is the type of the fault that causes a daily energy loss >= ``loss_threshold``
   on one of the days ``d + 1 .. d + horizon_days`` (the first such day), else ``none``. The loss
   is exact: faulty against the measured fault-free output.
+* ``loss_next`` is the mean daily loss over the same horizon (regression target, the size of
+  the risk for the prescriptive part, #472).
 * Days on which the ADR #194 underproduction rule already fires are left out: the detection
   and its ticket handle them; the model is about warning earlier.
 """
@@ -245,6 +247,15 @@ def daily_targets(
     return pd.Series(labels, index=losses.index[: n - horizon_days], name="target")
 
 
+def future_loss(
+    hours: pd.DataFrame, *, horizon_days: int, utc_offset_hours: float = UTC_OFFSET_HOURS
+) -> pd.Series:
+    """Mean daily energy loss over the days ``d + 1 .. d + horizon_days`` (regression target)."""
+    loss = daily_loss(hours, utc_offset_hours=utc_offset_hours)["loss"]
+    ahead = loss[::-1].rolling(horizon_days, min_periods=horizon_days).mean()[::-1].shift(-1)
+    return ahead.iloc[: len(loss) - horizon_days].rename("loss_next")
+
+
 def detector_days(
     hours: pd.DataFrame,
     *,
@@ -369,9 +380,11 @@ def build_dataset(
             hours, horizon_days=config.horizon_days, loss_threshold=config.loss_threshold
         )
         today = daily_loss(hours)
+        upcoming = future_loss(hours, horizon_days=config.horizon_days)
         data = features.join(target, how="inner")
         data["loss_today"] = today["loss"]
         data["fault_today"] = today["kind"].where(today["loss"] > 0, "")
+        data["loss_next"] = upcoming
         labelled += len(data)
         few = data["valid_hours"] < config.min_valid_hours
         low_valid += int(few.sum())
@@ -389,7 +402,16 @@ def build_dataset(
 
     dataset = pd.concat(rows, ignore_index=True)
     dataset = dataset[
-        ["array_id", "replica", "local_date", *FEATURES, "target", "loss_today", "fault_today"]
+        [
+            "array_id",
+            "replica",
+            "local_date",
+            *FEATURES,
+            "target",
+            "loss_next",
+            "loss_today",
+            "fault_today",
+        ]
     ]
     report = {
         "config": asdict(config),
@@ -419,6 +441,7 @@ __all__ = [
     "daily_ratio",
     "daily_targets",
     "detector_days",
+    "future_loss",
     "iter_series",
     "valid_hours_mask",
 ]

@@ -60,7 +60,7 @@ Z ročných súborov DKASC (`ml/data/dkasc/Alice_Springs_2023.csv` a `_2024.csv`
 
 ```bash
 cd ml
-uv run python -m solarops_ml.maintenance --data-dir data/dkasc --out data/maintenance/dataset.parquet \
+uv run python -m solarops_ml.maintenance dataset --data-dir data/dkasc --out data/maintenance/dataset.parquet \
     --hourly-out data/dkasc/hourly.parquet   # predvolené: --seed 42 --events-per-year 6 --replicas 3
 ```
 
@@ -77,6 +77,16 @@ Výstup: `dataset.parquet` (stĺpce `array_id`, `replica`, `local_date`, prízna
 uv run --group experiment jupyter nbconvert --to notebook --execute --inplace notebooks/466-data-analysis.ipynb
 uv sync   # potom vráti prostredie na predvolené skupiny (LightGBM z experiment skupiny na macOS potrebuje libomp)
 ```
+
+### Porovnanie modelov predikcie porúch (#468)
+
+```bash
+uv run python -m solarops_ml.maintenance compare   # ~1,5 min; --trees/--iterations zmenšia modely
+```
+
+Random Forest a HistGradientBoosting (scikit-learn, hlavná závislosť) proti baseline „najčastejšia trieda“, s váhami tried, na 5 foldoch `GroupKFold` podľa poľa (repliky poľa spolu) a v každom s tréningom do 2024-06-16 a testom od 2024-07-01 (ADR #461). Metriky: accuracy, macro F1, F1 po triedach, matica zámen, PR-AUC a ROC-AUC rizika (1 − P(`none`)). Doplnkovo regresia `loss_next` (priemerná strata v nasledujúcich 14 dňoch) s MAE v p. b. Vybraný model (najvyššie macro F1) sa natrénuje na všetkých syntetických riadkoch a vyhodnotí na reálnych epizódach 9 polí DKASC (`episodes.py`: pomer k ostatným poliam pod 0,85 aspoň 7 dní; binárne, s predstihom upozornenia).
+
+Výsledok: `reports/maintenance-model-comparison.md` a `.json`. Vybraný je Random Forest: macro F1 0,368 oproti 0,348, PR-AUC rizika 0,599 oproti 0,552 (prevalencia 0,185), soiling F1 0,74. Náhle poruchy (`string_outage`, `inverter_fault`) majú F1 0, nemajú predzvesť. Na reálnych epizódach model upozornil na 9 z 13 pozorovateľných (všetky postupné poklesy okrem jedného, 6 až 14 dní vopred), úplné výpadky nie.
 
 ## Historické počasie (`solarops_ml.weather`)
 
