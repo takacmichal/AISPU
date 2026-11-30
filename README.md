@@ -119,7 +119,7 @@ Denné hodnotenie rizika zároveň rozhodne o opatrení podľa ADR #462 (#472). 
 
 ### AI asistent (Gemini)
 
-Modul `Features/Assistant` volá Gemini API (`generateContent`, model `Gemini:Model`, predvolene `gemini-3.8-flash`). Bez kľúča API normálne beží a endpointy asistenta vracajú 503.
+Modul `Features/Assistant` volá Gemini API (`generateContent`, model `Gemini:Model`, predvolene `gemini-3.5-flash-lite`). Bez kľúča API normálne beží a endpointy asistenta vracajú 503.
 
 - **Chat** `POST /api/assistant/chat` (každá rola): klient posiela celú konverzáciu `{ "messages": [{ "role": "user" | "model", "text": "…", "signature": "…" }] }` a dostane `{ "reply", "replySignature" }`. Posledná správa musí byť od používateľa. Každá správa `model` musí byť presná skoršia odpoveď s jej `replySignature` v poli `signature`. Podpis je viazaný na používateľa a text a platí 24 hodín, takže podvrhnutú históriu API odmietne (400). Asistent číta dáta len cez nástroje určené iba na čítanie, ktoré bežia pod aktuálnym používateľom. Ide o inštalácie, výrobu, riziká porúch, odporúčania a tikety. Model dostane nástroj, len ak rola spĺňa politiku príslušného endpointu. Zákazník tak cez `ICustomerScope` vidí len svoje dáta. Asistent nič nevytvára ani nemení.
 - **Vysvetlenie rizika** `POST /api/assistant/risks/{assessmentId}/explanation` (`ProductionRead`) a **návrh tiketu** `POST /api/assistant/recommendations/{id}/ticket-draft` (`TicketsManage`, nič nezakladá).

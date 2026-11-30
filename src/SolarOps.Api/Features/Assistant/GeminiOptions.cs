@@ -14,10 +14,10 @@ public sealed class GeminiOptions
     /// <summary>Gemini API key; empty disables the assistant.</summary>
     public string ApiKey { get; set; } = string.Empty;
 
-    /// <summary>Model code, e.g. <c>gemini-3.8-flash</c>.</summary>
+    /// <summary>Model code, e.g. <c>gemini-3.5-flash-lite</c>.</summary>
     [Required]
     [RegularExpression("^[A-Za-z0-9._-]+$")]
-    public string Model { get; set; } = "gemini-3.8-flash";
+    public string Model { get; set; } = "gemini-3.5-flash-lite";
 
     /// <summary>Base address of the Gemini API (generateContent is appended).</summary>
     [Required]
@@ -37,9 +37,9 @@ public sealed class GeminiOptions
 
     /// <summary>
     /// Thinking level of Gemini 3+ models (<c>low</c>, <c>medium</c>, <c>high</c>); empty leaves the model default.
-    /// Low keeps the answers quick and leaves most of <see cref="MaxOutputTokens"/> for the answer.
+    /// Not sent by default, because Flash-Lite models may not accept it; set e.g. <c>low</c> for Flash models.
     /// </summary>
-    public string? ThinkingLevel { get; set; } = "low";
+    public string? ThinkingLevel { get; set; }
 
     /// <summary>
     /// Harm categories sent to Gemini with <c>BLOCK_MEDIUM_AND_ABOVE</c>; empty entries are skipped. Null uses
