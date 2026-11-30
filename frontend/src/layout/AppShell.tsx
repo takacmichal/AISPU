@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { HOME_PATH, ROLE_LABELS, breadcrumbs, menuGroups, menuItems, primaryRole } from '../auth/navigation'
+import { AssistantWidget } from '../features/assistant/AssistantWidget'
 import { MESSAGES } from '../lib/messages'
 import { BrandGlyph, CollapseIcon, HelpIcon, MenuIcon, NavIcon, SearchIcon } from './NavIcon'
 import { NotificationBell } from './NotificationBell'
@@ -186,6 +187,7 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      <AssistantWidget />
       {quickJump && (
         <QuickJump items={menuItems(roles)} onClose={() => setQuickJump(false)} onSelect={navigateTo} />
       )}

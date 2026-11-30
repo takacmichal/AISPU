@@ -9,6 +9,7 @@ import { useToast } from '../../components/toast'
 import { useFormSubmit } from '../../components/useFormSubmit'
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '../../lib/format'
 import { MESSAGES } from '../../lib/messages'
+import { TicketDraftPanel } from '../assistant/TicketDraftPanel'
 import { PriorityBadge } from '../tickets/TicketBadges'
 import { isStale, resolveStale } from './decision'
 import './maintenance.css'
@@ -135,6 +136,7 @@ export function RecommendationCard({ recommendation, linkRisk = true }: Recommen
           </button>
         </div>
       )}
+      {open && <TicketDraftPanel recommendationId={current.id} installationId={current.installationId} />}
       {rejecting && (
         <RejectDialog
           onClose={() => setRejecting(false)}

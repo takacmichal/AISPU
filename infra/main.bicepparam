@@ -16,6 +16,8 @@ param maintenanceModelVersion = '20261130-random_forest-ee0e0640'
 param postgresAdminPassword = readEnvironmentVariable('SOLAROPS_POSTGRES_PASSWORD')
 param jwtSigningKey = readEnvironmentVariable('SOLAROPS_JWT_SIGNING_KEY')
 param adminPassword = readEnvironmentVariable('SOLAROPS_ADMIN_PASSWORD')
+// Optional, not generated: without it the AI assistant answers 503.
+param geminiApiKey = readEnvironmentVariable('SOLAROPS_GEMINI_API_KEY', '')
 
 param alertEmail = readEnvironmentVariable('SOLAROPS_ALERT_EMAIL', '')
 

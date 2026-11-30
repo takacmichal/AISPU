@@ -48,6 +48,8 @@ public class ApiFactory(PostgresFixture postgres, string? databaseName = null) :
         builder.UseSetting("Jwt:SigningKey", TestJwtSigningKey);
         // Integration tests must not call the external weather API from the hosted service.
         builder.UseSetting("Weather:Enabled", "false");
+        // Tests never call Gemini, even when a developer has a key in user-secrets or the environment.
+        builder.UseSetting("Gemini:ApiKey", string.Empty);
 
         builder.ConfigureTestServices(services =>
         {

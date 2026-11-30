@@ -8,6 +8,7 @@ import { Skeleton } from '../../components/Skeleton'
 import { useLoad } from '../../components/useLoad'
 import { formatDate, formatDateTime, formatNumber } from '../../lib/format'
 import { MESSAGES } from '../../lib/messages'
+import { RiskExplanation } from '../assistant/RiskExplanation'
 import './maintenance.css'
 import { RecommendationCard } from './RecommendationCard'
 import { listRecommendationsOf } from './recommendationApi'
@@ -94,6 +95,7 @@ export default function RiskDetailPage() {
         </div>
         <ClassProbabilities risk={risk} />
       </div>
+      <RiskExplanation key={risk.id} assessmentId={risk.id} />
       {isAlert(risk) && <RiskRecommendation risk={risk} />}
       <RiskHistory installationId={risk.installationId} />
     </section>

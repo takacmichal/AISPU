@@ -117,6 +117,27 @@ Denné hodnotenie rizika zároveň rozhodne o opatrení podľa ADR #462 (#472). 
 - **Pauza:** po rozhodnutí sa pre rovnakú príčinu `DecisionPauseDays` (14) lokálnych dní neodporučí nič nové. Iná príčina pauzu nemá.
 - **Frontend (#476):** Údržba má záložku **Odporúčania** (`/maintenance/recommendations`) s filtrom podľa stavu. Rovnaká karta je aj v detaile rizika, ku ktorému odporúčanie patrí. Po schválení ukáže odkaz na tiket. Po 409 sa odporúčanie načíta znova a karta po slovensky vysvetlí, čo sa zmenilo, lebo text z API je po anglicky. `updatedAt` sa posiela ako pôvodný text.
 
+### AI asistent (Gemini)
+
+Modul `Features/Assistant` volá Gemini API (`generateContent`, model `Gemini:Model`, predvolene `gemini-3.8-flash`). Bez kľúča API normálne beží a endpointy asistenta vracajú 503.
+
+- **Chat** `POST /api/assistant/chat` (každá rola): klient posiela celú konverzáciu `{ "messages": [{ "role": "user" | "model", "text": "…", "signature": "…" }] }` a dostane `{ "reply", "replySignature" }`. Posledná správa musí byť od používateľa. Každá správa `model` musí byť presná skoršia odpoveď s jej `replySignature` v poli `signature`. Podpis je viazaný na používateľa a text a platí 24 hodín, takže podvrhnutú históriu API odmietne (400). Asistent číta dáta len cez nástroje určené iba na čítanie, ktoré bežia pod aktuálnym používateľom. Ide o inštalácie, výrobu, riziká porúch, odporúčania a tikety. Model dostane nástroj, len ak rola spĺňa politiku príslušného endpointu. Zákazník tak cez `ICustomerScope` vidí len svoje dáta. Asistent nič nevytvára ani nemení.
+- **Vysvetlenie rizika** `POST /api/assistant/risks/{assessmentId}/explanation` (`ProductionRead`) a **návrh tiketu** `POST /api/assistant/recommendations/{id}/ticket-draft` (`TicketsManage`, nič nezakladá).
+- **Ochrana:** validácia vstupu (otázka najviac 1000 znakov, odpoveď v histórii najviac 4000, spolu najviac 30 000 znakov, najviac 20 správ, telo požiadavky najviac 256 kB) a odstránenie riadiacich znakov. Systémové pokyny sú pevné a text používateľa do nich nikdy nejde. Bezpečnostné filtre Gemini (`Gemini:SafetyCategories`, predvolene všetky kategórie vrátane `HARM_CATEGORY_JAILBREAK`) sú nastavené na `BLOCK_MEDIUM_AND_ABOVE`. Ak Gemini niektorú kategóriu odmietne, log to oznámi a kategóriu treba z nastavenia odstrániť. Zablokovaná požiadavka dostane pevné slovenské odmietnutie. Z odpovede sa odstráni HTML a URL adresy, skryjú sa e-maily a telefónne čísla a dĺžka sa obmedzí. Výsledky nástrojov neobsahujú mená ľudí, kontakty ani adresy (len mesto). Text od ľudí (názvy, nadpisy tiketov) ide modelu ako pole `untrustedText`, ktoré sú podľa pokynov len údaje.
+- **Náklady:** na používateľa platí `RateLimitPerMinute` (10) požiadaviek za minútu, `DailyCallsPerUser` (200) volaní Gemini za deň UTC (rátajú sa aj kolá nástrojov) a jeden chat naraz. Prekročenie vráti 429. Naraz bežia najviac `MaxConcurrentCalls` (4) volania Gemini, inak po 5 s príde 503. Celá požiadavka má limit `RequestTimeoutSeconds` (45 s), potom vráti 502. Keď Google vráti 429 (vyčerpaná kvóta kľúča), API vráti 503 „AI asistent je dočasne preťažený, skúste to neskôr.“ Odpoveď orezanú limitom `MaxOutputTokens` (4096 vrátane uvažovania modelu) chat vráti s doplnkom „… (odpoveď bola skrátená)“. Limity sú v pamäti, preto API beží v jednej replike. Log obsahuje len metadáta (používateľ, endpoint, nástroje, dôvod ukončenia, trvanie), nikdy text otázky, odpovede ani kľúč.
+- **Kľúč** (Google AI Studio) je tajomstvo a nepatrí do gitu ani do `appsettings*.json`:
+
+```bash
+# lokálne (dotnet run)
+dotnet user-secrets set "Gemini:ApiKey" "<kľúč>" --project src/SolarOps.Api
+# docker compose: GEMINI_API_KEY=<kľúč> v .env (ignorovaný), compose ho pošle ako Gemini__ApiKey
+# Azure: SOLAROPS_GEMINI_API_KEY=<kľúč> v infra/.env, deploy.sh ho uloží do Key Vault (gemini-api-key), viď infra/README.md
+```
+
+Ostatné nastavenia sú v sekcii `Gemini` v `appsettings.json` (model, timeout volania 30 s, najviac 3 kolá volaní nástrojov, `MaxOutputTokens`, `ThinkingLevel`, limity správ a nákladov). Ukážkové požiadavky sú v `src/SolarOps.Api/Features/Assistant/assistant.http`.
+
+**Ochrana údajov:** otázky a technické údaje z nástrojov (názvy a mestá elektrární, výroba, riziká, tikety bez kontaktov) idú do Google. Bezplatná úroveň Gemini API môže dáta použiť na zlepšovanie služieb, preto je vhodná len na vývoj a demo s testovacími dátami. Produkcia s reálnymi zákazníkmi má používať platenú úroveň Gemini API alebo Vertex AI so zmluvou o spracúvaní údajov (DPA). Google treba uviesť ako sprostredkovateľa v záznamoch o spracovateľských činnostiach (GDPR) a zákazníkov o tom informovať.
+
 ## Časté chyby
 
 | Príznak | Príčina a riešenie |

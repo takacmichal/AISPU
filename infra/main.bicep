@@ -61,6 +61,10 @@ param registryUsername string = ''
 @description('Registry password or token; empty for public images.')
 param registryPassword string = ''
 
+@secure()
+@description('Gemini API key of the AI assistant. Empty: no Key Vault secret, the assistant answers 503.')
+param geminiApiKey string = ''
+
 var suffix = take(uniqueString(resourceGroup().id), 8)
 var postgresLogin = 'solarops'
 var databaseName = 'solarops'
@@ -229,6 +233,15 @@ resource adminSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   properties: { value: adminPassword }
 }
 
+// Optional: created only when SOLAROPS_GEMINI_API_KEY is set (infra/.env).
+var usesGemini = !empty(geminiApiKey)
+
+resource geminiSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (usesGemini) {
+  parent: keyVault
+  name: 'gemini-api-key'
+  properties: { value: geminiApiKey }
+}
+
 // ---------------------------------------------------------------- container apps (ADR #211, #277)
 
 // Without an explicit mode Azure creates an Express environment, which has no jobs, Key Vault references,
@@ -260,11 +273,13 @@ var registrySecrets = usesRegistryLogin ? [{ name: 'registry-password', value: r
 // Container Apps read the newest version of these Key Vault secrets when a revision or job execution starts.
 var connectionSecretRef = { name: 'postgres-connection', keyVaultUrl: connectionSecret.properties.secretUri, identity: identity.id }
 var backendSecrets = concat([connectionSecretRef], registrySecrets)
+var geminiSecrets = usesGemini ? [{ name: 'gemini-api-key', keyVaultUrl: geminiSecret!.properties.secretUri, identity: identity.id }] : []
+var geminiEnv = usesGemini ? [{ name: 'Gemini__ApiKey', secretRef: 'gemini-api-key' }] : []
 var apiSecrets = concat([
   connectionSecretRef
   { name: 'jwt-signing-key', keyVaultUrl: jwtSecret.properties.secretUri, identity: identity.id }
   { name: 'admin-password', keyVaultUrl: adminSecret.properties.secretUri, identity: identity.id }
-], registrySecrets)
+], geminiSecrets, registrySecrets)
 
 // Shared by the API and the jobs that run its image.
 var backendEnv = [
@@ -307,7 +322,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
             // The Container Apps ingress proxy connects from the reserved infrastructure range (seen: 100.100.0.80
             // and .113). Trusting it lets the login rate limit (#379) count each client IP, not one shared proxy IP.
             { name: 'ForwardedHeaders__KnownNetworks__0', value: '100.100.0.0/17' }
-          ])
+          ], geminiEnv)
           probes: [
             { type: 'Readiness', httpGet: { path: '/health', port: 8080 }, initialDelaySeconds: 5, periodSeconds: 10 }
           ]

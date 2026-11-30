@@ -48,6 +48,9 @@ set -a
 source "./$ENV_FILE"
 set +a
 
+# Optional and not generated: the Gemini key of the AI assistant, passed to main.bicepparam only when set in infra/.env.
+export SOLAROPS_GEMINI_API_KEY="${SOLAROPS_GEMINI_API_KEY:-}"
+
 # ---------------------------------------------------------------- images
 
 current_image() {
@@ -65,6 +68,11 @@ export SOLAROPS_API_IMAGE SOLAROPS_ML_IMAGE SOLAROPS_WEB_IMAGE
 echo "Subscription: $(az account show --query name -o tsv)"
 echo "Resource group: $RESOURCE_GROUP ($LOCATION)"
 echo "Images: api=$SOLAROPS_API_IMAGE ml=$SOLAROPS_ML_IMAGE web=$SOLAROPS_WEB_IMAGE"
+if [[ -n "$SOLAROPS_GEMINI_API_KEY" ]]; then
+  echo "AI assistant: Gemini key set (Key Vault secret gemini-api-key)"
+else
+  echo "AI assistant: no SOLAROPS_GEMINI_API_KEY in infra/.env, the assistant answers 503"
+fi
 
 # ---------------------------------------------------------------- deployment
 

@@ -36,6 +36,14 @@ V gite nie je žiadne tajomstvo. `deploy.sh` pri prvom behu vygeneruje do `infra
 
 Bicep ich zapíše do Key Vault (`postgres-connection`, `jwt-signing-key`, `admin-password`). Container Apps ich čítajú cez managed identity ako referencie na Key Vault, nie ako hodnoty. `infra/.env` si odlož; bez neho ďalší beh vygeneruje nové heslá a zmení ich v Azure.
 
+Kľúč AI asistenta `SOLAROPS_GEMINI_API_KEY` je voliteľný a skript ho **negeneruje**. Kľúč z Google AI Studio vlož do `infra/.env` a spusti `deploy.sh`. Bicep ho uloží do Key Vault ako `gemini-api-key` a API ho dostane ako `Gemini__ApiKey` (referencia na Key Vault). Bez kľúča sa tajomstvo ani premenná nevytvoria a asistent vracia 503. Ak kľúč z `infra/.env` neskôr odstrániš, ďalší `deploy.sh` odoberie premennú z API, starý secret však v Key Vault ostane. Kľúč zmeníš tak, že v `infra/.env` prepíšeš hodnotu a znova spustíš `deploy.sh`. CD (`deploy.yml`) mení len obrazy, kľúč nechá tak.
+
+Vypnutie alebo rotácia kľúča (napr. pri úniku):
+
+1. V Google AI Studio (API keys) kľúč zruš. Tým prestane platiť okamžite, aj keď ho ešte drží API.
+2. Rotácia: vytvor nový kľúč, zapíš ho do `SOLAROPS_GEMINI_API_KEY` v `infra/.env` a spusti `deploy.sh`. Bicep uloží novú verziu `gemini-api-key` a nová revízia API ju načíta.
+3. Vypnutie: vymaž hodnotu z `infra/.env` a spusti `deploy.sh`, ktorý odoberie premennú z API. Potom zmaž aj secret: `az keyvault secret delete --vault-name <solarops-kv-…> --name gemini-api-key` (Key Vault ho drží v soft-delete, natrvalo `az keyvault secret purge`, ak to dovoľuje purge protection). Bez kľúča asistent vracia 503.
+
 ## Nasadenie
 
 Predpoklady: `az login` do predplatného Azure for Students, zaregistrovaní provideri `Microsoft.App`, `Microsoft.DBforPostgreSQL`, `Microsoft.KeyVault` a `Microsoft.Storage`, obrazy API a ML v registri (zo CD #161 a #162, napr. `ghcr.io/takacmichal/aispu-api:<tag>`).
