@@ -5,8 +5,9 @@ cloud-cover process, converted to DC/AC power (PVWatts-like, with inverter clipp
 With hourly ``weather`` (e.g. Open-Meteo) the clouds and air temperature come from it instead:
 each hour keeps the clear-sky shape scaled to the weather's plane irradiance, so the hourly
 mean follows the prediction baseline of ``solarops_ml.prediction`` (demo data, #188).
-Faults are applied as a transformation of the output; the fault-free ``expected_power_w``
-and the fault flags go to ``labels`` (kept out of the ingest contract, ADR #185).
+Faults (``faults.py``, ADR #187) are applied as a transformation of the output, per string
+for shading and string outages; the fault-free ``expected_power_w`` and the fault flags go to
+``labels`` (kept out of the ingest contract, ADR #185).
 
 All random numbers are drawn regardless of faults, so a fault changes output only inside
 its window and the same seed always yields the same series.
@@ -17,16 +18,21 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Literal
 
 import numpy as np
 import pandas as pd
 
+from solarops_ml.simulator.faults import (
+    DERATING_CELL_C,
+    FAULT_TYPES,
+    FaultSpec,
+    fault_effects,
+)
 from solarops_ml.simulator.solar import clear_sky, plane_irradiance, solar_position
 
+__all__ = ["FAULT_TYPES", "FaultSpec", "SimulationResult", "SimulatorConfig", "simulate"]
+
 INTERVAL_S = 300
-FaultType = Literal["power_drop", "inverter_fault"]
-FAULT_TYPES = ("power_drop", "inverter_fault")
 INVERTER_FAULT_ERROR_CODE = 100
 
 GAMMA_PER_K = -0.004  # module power temperature coefficient
@@ -68,30 +74,6 @@ class SimulatorConfig:
         for ok, message in checks:
             if not ok:
                 raise ValueError(message)
-
-
-@dataclass(frozen=True)
-class FaultSpec:
-    """A fault active in ``[start, end)``.
-
-    ``power_drop``: output multiplied by ``1 - severity`` (0..1).
-    ``inverter_fault``: status ``FAULT``, ``errorCode`` != 0, output 0 (severity ignored).
-    """
-
-    type: str
-    start: datetime
-    end: datetime
-    severity: float = 0.5
-
-    def __post_init__(self) -> None:
-        if self.type not in FAULT_TYPES:
-            raise ValueError(f"unknown fault type {self.type!r}, expected one of {FAULT_TYPES}")
-        if not 0 <= self.severity <= 1:
-            raise ValueError("severity must be within 0..1")
-        if self.start.tzinfo is None or self.end.tzinfo is None:
-            raise ValueError("fault start/end must be timezone-aware")
-        if self.end <= self.start:
-            raise ValueError("fault end must be after start")
 
 
 @dataclass(frozen=True)
@@ -229,24 +211,21 @@ def simulate(
     clipped = ac_unclipped > rated_ac_w
     expected_ac = ac.copy()
 
-    # Fault injection (transformation of the output).
-    fault_active = np.zeros(n, dtype=bool)
-    fault_type = np.full(n, "", dtype=object)
-    inverter_fault = np.zeros(n, dtype=bool)
-    factor = np.ones(n)
-    for fault in faults:
-        window = np.asarray((index >= fault.start) & (index < fault.end))
-        fault_active |= window
-        fault_type[window] = fault.type
-        if fault.type == "power_drop":
-            factor = np.where(window, factor * (1 - fault.severity), factor)
-        else:
-            inverter_fault |= window
-    factor = np.where(inverter_fault, 0.0, factor)
+    # Fault injection (transformation of the output, ADR #187).
+    effects = fault_effects(
+        index, faults, string_count=config.string_count, utc_offset_hours=config.utc_offset_hours
+    )
+    inverter_fault = effects.inverter_fault
+    factor = np.where(inverter_fault, 0.0, effects.plant_factor)
     ac = ac * factor
     dc = dc * factor
+    derate_limit = rated_ac_w * (1 - effects.derate_loss)
+    derated = (effects.derate_loss > 0) & (cell_c > DERATING_CELL_C) & (ac > derate_limit)
+    ac = np.where(derated, derate_limit, ac)
+    dc = np.where(derated, ac / INVERTER_EFFICIENCY, dc)  # the inverter leaves the MPP
 
     status = np.where(producing, np.where(clipped, "THROTTLED", "MPPT"), "SLEEPING").astype(object)
+    status[derated] = "THROTTLED"
     status[inverter_fault] = "FAULT"
     error_code = np.where(inverter_fault, INVERTER_FAULT_ERROR_CODE, 0)
 
@@ -272,8 +251,13 @@ def simulate(
         "power_factor": np.where(live, 0.99, np.nan),
         "temperature_c": np.round(air_c + 25 * ac / rated_ac_w, 1),
     }
+    # String i carries dc * bias_i / N of a healthy plant; ``dc`` already contains the mean
+    # string factor, so a shaded or failed string is scaled by its own factor over the sum.
+    factor_sum = effects.string_factor.sum(axis=1, keepdims=True)
+    safe_sum = np.where(factor_sum > 0, factor_sum, 1.0)
+    string_scale = effects.string_factor / safe_sum
     for i in range(config.string_count):
-        share = dc * string_bias[i] / config.string_count
+        share = dc * string_bias[i] * string_scale[:, i]
         current = np.where(live & (string_v > 0), share / np.where(string_v > 0, string_v, 1), 0.0)
         data[f"string_{i + 1}_voltage_v"] = string_v
         data[f"string_{i + 1}_current_a"] = np.round(current, 2)
@@ -288,8 +272,8 @@ def simulate(
     labels = pd.DataFrame(
         {
             "expected_power_w": np.round(expected_ac, 1),
-            "fault_active": fault_active,
-            "fault_type": fault_type,
+            "fault_active": effects.active,
+            "fault_type": effects.fault_type,
         },
         index=index,
     )

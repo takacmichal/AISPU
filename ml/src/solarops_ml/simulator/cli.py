@@ -2,7 +2,9 @@
 
 ``--lat``/``--lon`` replace ``--location`` for a plant that is not in the locations file, and
 ``--weather`` takes a dataset of ``python -m solarops_ml.weather fetch`` (hours labelled by
-their end) instead of the synthetic clouds.
+their end) instead of the synthetic clouds. Faults (ADR #187) are given one by one with
+``--fault`` or drawn with ``--sample-faults``; ``--fault-events-out`` writes them as the
+``fault_labels`` table.
 """
 
 from __future__ import annotations
@@ -15,7 +17,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from solarops_ml.prediction.features import from_open_meteo
-from solarops_ml.simulator.generator import FaultSpec, SimulatorConfig, simulate
+from solarops_ml.simulator.faults import (
+    FAULT_TYPES,
+    FaultSpec,
+    daily_rain,
+    fault_events,
+    sample_faults,
+)
+from solarops_ml.simulator.generator import SimulatorConfig, simulate
 from solarops_ml.simulator.telemetry import to_payloads
 from solarops_ml.weather.locations import load_locations
 from solarops_ml.weather.store import read_dataset
@@ -26,13 +35,29 @@ def _utc(value: str) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+# Optional KEY=VALUE parts of --fault and the FaultSpec field they set.
+_FAULT_OPTIONS = {
+    "string": "string_index",
+    "rate": "rate_per_day",
+    "center": "window_center_h",
+    "hours": "window_hours",
+}
+
+
 def _fault(value: str) -> FaultSpec:
     try:
-        kind, start, end, severity = value.split(",")
-        return FaultSpec(kind, _utc(start), _utc(end), float(severity))
+        kind, start, end, severity, *extra = value.split(",")
+        options: dict[str, float | int] = {}
+        for item in extra:
+            key, _, raw = item.partition("=")
+            if key not in _FAULT_OPTIONS:
+                raise ValueError(f"unknown option {key!r}, expected one of {list(_FAULT_OPTIONS)}")
+            # string= is 1-based like the strings in the telemetry.
+            options[_FAULT_OPTIONS[key]] = int(raw) - 1 if key == "string" else float(raw)
+        return FaultSpec(kind, _utc(start), _utc(end), float(severity), **options)  # type: ignore[arg-type]
     except ValueError as exc:
         raise argparse.ArgumentTypeError(
-            "expected TYPE,START,END,SEVERITY "
+            "expected TYPE,START,END,SEVERITY[,string=N][,rate=R][,center=H][,hours=H] "
             f"(e.g. power_drop,2024-06-20T08:00,2024-06-20T12:00,0.5): {exc}"
         ) from exc
 
@@ -56,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--capacity-kwp", type=float, default=10.0)
     p.add_argument("--dc-ac-ratio", type=float, default=1.2, help="DC kWp / inverter AC kW")
     p.add_argument("--cloudiness", type=float, default=0.3, help="mean cloud cover 0..1")
+    p.add_argument("--strings", type=int, default=2, help="number of strings (1..24)")
     p.add_argument(
         "--weather",
         type=Path,
@@ -68,7 +94,22 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="SPEC",
-        help="TYPE,START,END,SEVERITY; TYPE is power_drop or inverter_fault",
+        help=(
+            f"TYPE,START,END,SEVERITY[,string=N][,rate=R][,center=H][,hours=H]; TYPE is one of "
+            f"{', '.join(FAULT_TYPES)}; string is 1-based, center/hours are local hours (shading)"
+        ),
+    )
+    p.add_argument(
+        "--sample-faults",
+        type=float,
+        metavar="EVENTS_PER_YEAR",
+        help=(
+            "draw faults of ADR #187 with --seed (rain from --weather ends soiling); "
+            "they may overlap --fault ones"
+        ),
+    )
+    p.add_argument(
+        "--fault-events-out", type=Path, help="write the faults as fault_labels CSV (ADR #187)"
     )
     p.add_argument(
         "--out", type=Path, help="write payloads (JSON array of batches); default stdout"
@@ -117,9 +158,19 @@ def main(argv: list[str] | None = None) -> int:
             cloudiness=args.cloudiness,
             utc_offset_hours=offset,
             seed=args.seed,
+            string_count=args.strings,
         )
         weather = from_open_meteo(read_dataset(args.weather)) if args.weather else None
-        result = simulate(config, args.start, args.end, args.fault, weather=weather)
+        faults = list(args.fault)
+        if args.sample_faults is not None:
+            rain = None
+            if weather is not None and "precipitation_mm" in weather.columns:
+                rain = daily_rain(weather, utc_offset_hours=offset)
+            faults += sample_faults(
+                args.start, args.end, seed=args.seed, string_count=args.strings,
+                events_per_year=args.sample_faults, utc_offset_hours=offset, daily_rain_mm=rain,
+            )  # fmt: skip
+        result = simulate(config, args.start, args.end, faults, weather=weather)
         payloads = to_payloads(result, installation_id=args.installation_id)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -133,4 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.labels_out:
         args.labels_out.parent.mkdir(parents=True, exist_ok=True)
         result.labels.to_csv(args.labels_out)
+    if args.fault_events_out:
+        args.fault_events_out.parent.mkdir(parents=True, exist_ok=True)
+        fault_events(faults, device_id).to_csv(args.fault_events_out, index=False)
     return 0
