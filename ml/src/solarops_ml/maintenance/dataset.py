@@ -100,6 +100,12 @@ def _slope(values: np.ndarray) -> float:
     return float(np.polyfit(x, values[ok], 1)[0])
 
 
+def season(day_of_year: Any) -> tuple[Any, Any]:
+    """``doy_sin`` and ``doy_cos`` (shared by the dataset and the service)."""
+    angle = 2 * np.pi * day_of_year / 365.25
+    return np.sin(angle), np.cos(angle)
+
+
 def valid_hours_mask(hours: pd.DataFrame, rated_w: float) -> pd.Series:
     """Daylight hours with data in which ``r`` is meaningful (ADR #194 rules 1 to 3)."""
     actual = hours["actual_power_w"].astype(float)
@@ -200,9 +206,7 @@ def daily_features(
     out["valid_hours"] = valid_hours
     out["kwp"] = rated_w / 1000
     out["age_years"] = (days.year - installed).astype(float)
-    doy = days.dayofyear.to_numpy()
-    out["doy_sin"] = np.sin(2 * np.pi * doy / 365.25)
-    out["doy_cos"] = np.cos(2 * np.pi * doy / 365.25)
+    out["doy_sin"], out["doy_cos"] = season(days.dayofyear.to_numpy())
     return out[FEATURES]
 
 

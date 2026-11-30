@@ -88,6 +88,49 @@ Random Forest a HistGradientBoosting (scikit-learn, hlavná závislosť) proti b
 
 Výsledok: `reports/maintenance-model-comparison.md` a `.json`. Vybraný je Random Forest: macro F1 0,368 oproti 0,348, PR-AUC rizika 0,599 oproti 0,552 (prevalencia 0,185), soiling F1 0,74. Náhle poruchy (`string_outage`, `inverter_fault`) majú F1 0, nemajú predzvesť. Na reálnych epizódach model upozornil na 9 z 13 pozorovateľných (všetky postupné poklesy okrem jedného, 6 až 14 dní vopred), úplné výpadky nie.
 
+### Uloženie modelu a endpoint rizika (#469)
+
+```bash
+uv run python -m solarops_ml.maintenance train          # porovnanie + tréning vybraného modelu, ~1,5 min
+uv run python -m solarops_ml.maintenance list           # verzie, * = aktuálna
+uv run python -m solarops_ml.maintenance use <verzia>   # rollback (bežiacu službu treba reštartovať)
+```
+
+`train` zopakuje porovnanie z #468 na tom istom datasete (metriky v metadátach tak vždy patria k uloženým dátam), vybraný model natrénuje na všetkých riadkoch a uloží ho ako aktuálnu verziu. Artefakt: `ml/data/models/maintenance/<YYYYMMDD>-<model>-<hash dát 8>/` (v `.gitignore`; základ `ml/data/models` mení `SOLAROPS_MODEL_DIR` alebo `--model-dir`) s `model.joblib` (Random Forest, ~50 MB) a `metadata.json` podľa ADR #198: SHA-256 artefaktu a dát, git commit a `git_dirty`, seed, hyperparametre, delenie, metriky vrátane reálnych epizód, prah, verzie knižníc a predošlá verzia. Verzie sa neprepisujú. Na nasadenie sa trénuje len z čistého gitu (`git_dirty: false`, inak `train` vypíše varovanie).
+
+Služba pred načítaním overí SHA-256, verziu scikit-learn a zoznam príznakov, až potom súbor načíta. joblib je pickle: kontrolný súčet odhalí poškodený súbor, nie útočníka, ktorý prepíše aj metadáta, preto sa načítava len z dôveryhodného adresára. Po zmene verzie scikit-learn treba model pretrénovať.
+
+`POST /v1/maintenance/risk` (kontrakt v `solarops_ml.maintenance.api`, OpenAPI na `/docs`):
+
+```bash
+curl -s localhost:8000/v1/maintenance/risk -H 'Content-Type: application/json' -d '{
+  "installationId": "7f3c2d9e-1b4a-4c55-9a1e-2d6f0b8e1a10", "localDate": "2024-03-01",
+  "features": {"rDay": 0.93, "rMed7": 0.93, "rMin7": 0.92, "rMed30": 0.95, "rSlope14": -0.002,
+    "rSlope30": -0.002, "under95Share": 0.6, "under85Share": 0, "rHourMin": 0.9,
+    "rHourMinLocalH": 8, "worstWindowRatio": 0.98, "zeroHours": 0, "hotRatio": 1, "hotHours": 0,
+    "cellTempMaxC": 55, "daysSinceRain": 60, "rain7DMm": 0, "ghiKwhM2": 6.5, "validHours": 10,
+    "kwp": 5.5, "ageYears": 8}}'
+```
+
+- **Vstup:** príznaky jedného lokálneho dňa s rovnakou definíciou ako v `daily_features` (popis každého poľa je v OpenAPI). `doy_sin` a `doy_cos` dopočíta služba z `localDate`. `null` môžu byť len `rMed7`, `rMin7`, `rMed30`, `rSlope14` a `rSlope30` (krátka história). `daysSinceRain` je najviac 365 (aj keď je dátum dažďa neznámy), `validHours` aspoň 4.
+- **Výstup:** `installationId`, `localDate`, `modelVersion`, `probabilities` (6 tried), `risk` = 1 − P(`none`), `riskThreshold` (prah verzie, teraz 0,45) a `likelyCause` = najpravdepodobnejšia porucha, pod prahom `null`.
+- **Chyby** (`application/problem+json`): 422 pri neplatnom vstupe, 503 ak model chýba, nedá sa stiahnuť, je poškodený alebo nesedí verzia scikit-learn či zoznam príznakov. Ďalšia požiadavka načítanie skúsi znova. Náhradný model neexistuje. Na ostatné endpointy ani `/health` chýbajúci model nemá vplyv.
+- **Obmedzenia:** dni s otvoreným alarmom podvýroby (ADR #194) treba preskočiť, v tréningu nie sú. Pravdepodobnosti sú nadhodnotené, lebo porúch je v dátach viac ako v skutočnosti (ADR #461). Tréning pokrýva len polia s 5,0 až 6,3 kWp a vekom 6 až 16 rokov v Alice Springs, inde model extrapoluje.
+
+**Odkiaľ sa model berie:** image obsahuje len kód a závislosti, model nie (ADR #201, bod 3).
+
+| Prostredie | Zdroj |
+|---|---|
+| Azure (`SOLAROPS_MODEL_STORE_URL` je nastavená) | súkromný Blob kontajner, `maintenance-risk/<SOLAROPS_MAINTENANCE_MODEL_VERSION>/`. Služba ho stiahne pri štarte cez managed identity (`AZURE_CLIENT_ID`), bez kľúčov. Ak to zlyhá, zapíše varovanie a predikcia výroby beží ďalej. |
+| Lokálne (premenná chýba) | `ml/data/models/maintenance/` a `current.json`, načíta sa pri prvej požiadavke |
+
+Nahratie verzie a rollback v Azure sú v [`infra/README.md`](../infra/README.md). V lokálnom kontajneri sa adresár s modelom pripojí na čítanie (príkaz z adresára `ml/`):
+
+```bash
+docker build -t solarops-ml .
+docker run --rm -p 8000:8000 -v "$PWD/data/models/maintenance:/app/data/models/maintenance:ro" solarops-ml
+```
+
 ## Historické počasie (`solarops_ml.weather`)
 
 Sťahuje počasie z [Open-Meteo](https://open-meteo.com) podľa ADR #180 a #189:

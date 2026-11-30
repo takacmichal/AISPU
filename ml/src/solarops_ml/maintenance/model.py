@@ -266,6 +266,12 @@ def compare(dataset: pd.DataFrame, config: ComparisonConfig | None = None) -> di
     }
 
 
+def fit_classifier(dataset: pd.DataFrame, name: str, config: ComparisonConfig) -> Any:
+    """Classifier ``name`` fitted on all rows (real-episode check and the stored model)."""
+    prototype = make_classifiers(config.seed, config.trees, config.iterations)[name]
+    return clone(prototype).fit(dataset[FEATURES], dataset["target"])
+
+
 def feature_importance(dataset: pd.DataFrame, config: ComparisonConfig) -> dict[str, float]:
     """Impurity importance of a Random Forest fitted on all rows (orientation, not causality)."""
     forest = make_classifiers(config.seed, config.trees, config.iterations)["random_forest"]
@@ -285,8 +291,7 @@ def evaluate_real(
     horizon_days: int = 14,
 ) -> dict[str, Any]:
     """Fit ``model_name`` on all synthetic rows and score its risk on the real arrays."""
-    prototype = make_classifiers(config.seed, config.trees, config.iterations)[model_name]
-    model = clone(prototype).fit(dataset[FEATURES], dataset["target"])
+    model = fit_classifier(dataset, model_name, config)
     risk = _risk(model, real[FEATURES])
     scored = real.assign(risk=risk)
     detected = []

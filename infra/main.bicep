@@ -16,6 +16,9 @@ param apiImage string
 @description('ML service image.')
 param mlImage string
 
+@description('Version of the fault risk model in Blob Storage (models/maintenance-risk/<version>, #469).')
+param maintenanceModelVersion string
+
 @description('Frontend image. Until the first frontend build any nginx serving on port 8080 works as a placeholder.')
 param webImage string
 
@@ -89,7 +92,7 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   }
 }
 
-// Identity of the container apps and jobs, used to read the Key Vault secrets.
+// Identity of the container apps and jobs, used to read the Key Vault secrets and the ML models.
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: names.identity
   location: location
@@ -117,6 +120,14 @@ resource secretsReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
     principalId: identity.properties.principalId
     principalType: 'ServicePrincipal'
   }
+}
+
+// ---------------------------------------------------------------- ML models
+
+module models 'models.bicep' = {
+  name: '${prefix}-models'
+  params: { location: location, prefix: prefix }
+  dependsOn: [identity] // the module looks it up by name
 }
 
 // ---------------------------------------------------------------- CD pipeline (#161, #162)
@@ -311,6 +322,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
 resource ml 'Microsoft.App/containerApps@2024-03-01' = {
   name: names.ml
   location: location
+  identity: userIdentity
   properties: {
     managedEnvironmentId: environment.id
     configuration: {
@@ -325,6 +337,12 @@ resource ml 'Microsoft.App/containerApps@2024-03-01' = {
           name: 'ml'
           image: mlImage
           resources: backendResources
+          env: [
+            // The image has no model, the service downloads it at startup (ADR #201).
+            { name: 'SOLAROPS_MODEL_STORE_URL', value: models.outputs.containerUrl }
+            { name: 'SOLAROPS_MAINTENANCE_MODEL_VERSION', value: maintenanceModelVersion }
+            { name: 'AZURE_CLIENT_ID', value: identity.properties.clientId }
+          ]
           probes: [
             { type: 'Readiness', httpGet: { path: '/health', port: 8000 }, initialDelaySeconds: 5, periodSeconds: 10 }
           ]
