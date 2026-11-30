@@ -95,6 +95,12 @@ public static class AuthorizationPolicies
     public const string NotificationsRead = "NotificationsRead";
 
     /// <summary>
+    /// Chat with the AI assistant: every authenticated role may call it. The assistant reads data only through tools that
+    /// require the policy of the matching endpoint and the customer scope, so it never shows more than the role may read.
+    /// </summary>
+    public const string AssistantUse = "AssistantUse";
+
+    /// <summary>
     /// Policy name → roles allowed by the policy. Read policies include every role that may see the data;
     /// a customer still gets only its own records through <c>ICustomerScope</c> (#137).
     /// </summary>
@@ -143,6 +149,8 @@ public static class AuthorizationPolicies
             [SearchRead] = [Roles.Admin, Roles.Sales, Roles.Designer, Roles.Technician, Roles.Operator, Roles.Customer],
 
             [NotificationsRead] = [Roles.Admin, Roles.Sales, Roles.Designer, Roles.Technician, Roles.Operator, Roles.Customer],
+
+            [AssistantUse] = [Roles.Admin, Roles.Sales, Roles.Designer, Roles.Technician, Roles.Operator, Roles.Customer],
         };
 
     /// <summary>Names of all policies; used by tests to prove that every policy is documented and exercised.</summary>

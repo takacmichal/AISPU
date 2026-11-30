@@ -6,6 +6,8 @@
     <!-- Missing XML comments are not errors. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Local secrets (e.g. Gemini:ApiKey) via `dotnet user-secrets`; they stay outside the repository. -->
+    <UserSecretsId>66a63028-9908-47c3-bb51-b55664f4410e</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
