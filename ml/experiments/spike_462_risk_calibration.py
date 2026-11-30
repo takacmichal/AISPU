@@ -31,6 +31,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+
 from solarops_ml.maintenance.analysis import CLASS_ORDER
 from solarops_ml.maintenance.dataset import FEATURES, NONE, DatasetConfig
 from solarops_ml.maintenance.dkasc import HEALTHY_ARRAYS, REAL_EPISODE_ARRAYS, clean, read_yearly

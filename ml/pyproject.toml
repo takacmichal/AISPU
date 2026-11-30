@@ -41,3 +41,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.isort]
+# Experiments may import modules of a PR that is not merged yet; do not guess from the files.
+known-first-party = ["solarops_ml"]
